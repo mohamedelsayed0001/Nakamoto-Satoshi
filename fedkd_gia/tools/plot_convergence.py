@@ -1,11 +1,4 @@
-"""Plot PSNR gain over the gray floor vs. iteration for runs made with --track_psnr 1.
-
-usage: python tools/plot_convergence.py --exp_dir results/S2_full
-Writes <exp_dir>/plots/psnr_gain_vs_iteration.png (one panel per client) and
-<exp_dir>/plots/psnr_gain_all_clients.png (all clients in one panel).
-"""
-import argparse
-import glob
+"""Global student accuracy per round: frozen-teacher baseline vs each defense level (both datasets)."""
 import json
 import os
 
@@ -14,73 +7,51 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"]
-INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
+RES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results")
+INK, MUTED, GRID, BG = "#1f1f1e", "#6b6a63", "#e4e3de", "#fcfcfb"
+# Baseline = accent; noise levels = one blue ramp, light -> dark as sigma grows; DP-SGD = ink, dashed.
+STYLE = {"none": ("#eb6834", "-", "no noise (baseline)"), "1e-4": ("#86b6ef", "-", "σ=1e-4"),
+         "1e-3": ("#2a78d6", "-", "σ=1e-3"), "1e-2": ("#0d3f80", "-", "σ=1e-2"),
+         "dpsgd": (INK, "--", "DP-SGD ε=8")}
+PANELS = [("State Farm (frozen teacher)", "statefarm_baseline_frozen", "dp_sf_s1em", None),
+          ("CIFAR-100 (frozen teacher)", "cifar100_baseline_frozen", "dp_c100_s1em", "dpsgd_c100_eps8_small")]
 
 
-def tidy(ax):
-    ax.grid(True, color=GRID, linewidth=0.8)
-    for side in ("top", "right"):
-        ax.spines[side].set_visible(False)
-    ax.tick_params(colors=MUTED, labelsize=8)
-    ax.axhline(0, color=MUTED, linestyle=":", linewidth=1)
+def series(folder):
+    recs = [json.loads(l) for l in open(os.path.join(RES, folder, "run", "metrics.jsonl")) if l.strip()]
+    return [r["round"] for r in recs], [100 * r["global_student_acc"] for r in recs]
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--exp_dir", required=True)
-    args = p.parse_args()
-    runs = {}
-    for f in glob.glob(os.path.join(args.exp_dir, "**", "results.jsonl"), recursive=True):
-        for line in open(f):
-            r = json.loads(line)
-            runs[r["client"]] = r
-    runs = dict(sorted(runs.items()))
-    out = os.path.join(args.exp_dir, "plots")
-    os.makedirs(out, exist_ok=True)
-
-    n = len(runs)
-    cols = 3
-    rows = (n + cols - 1) // cols
-    fig, axes = plt.subplots(rows, cols, figsize=(4 * cols, 3 * rows), sharex=True, sharey=True, squeeze=False)
-    for ax, (cid, r) in zip(axes.flat, runs.items()):
-        it = [h["it"] for h in r["history"]]
-        floor = r["psnr_gray_floor"]
-        ax.plot(it, [h["psnr_consensus"] - floor for h in r["history"]], color=COLORS[0], linewidth=2,
-                label="seeds averaged")
-        ax.plot(it, [h["psnr_best_seed"] - floor for h in r["history"]], color=COLORS[1], linewidth=2,
-                linestyle="--", label="best seed")
-        tidy(ax)
-        ax.set_title(f"client {cid}", color=INK, fontsize=10, loc="left")
-    for ax in list(axes.flat)[n:]:
-        ax.axis("off")
-    for ax in axes[-1]:
-        ax.set_xlabel("iteration", color=MUTED, fontsize=9)
-    for ax in axes[:, 0]:
-        ax.set_ylabel("PSNR minus gray floor (dB)", color=MUTED, fontsize=9)
-    axes.flat[0].legend(fontsize=8, frameon=False)
-    fig.suptitle(f"GradInversion {os.path.basename(os.path.normpath(args.exp_dir))}, 20k iterations: PSNR gain over gray image",
-                 color=INK, fontsize=11, x=0.01, ha="left")
-    fig.tight_layout()
-    fig.savefig(os.path.join(out, "psnr_gain_vs_iteration.png"), dpi=130)
-    plt.close(fig)
-
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    for color, (cid, r) in zip(COLORS, runs.items()):
-        it = [h["it"] for h in r["history"]]
-        y = [h["psnr_consensus"] - r["psnr_gray_floor"] for h in r["history"]]
-        ax.plot(it, y, color=color, linewidth=2, label=cid)
-        ax.annotate(cid, (it[-1], y[-1]), xytext=(4, 0), textcoords="offset points", color=INK, fontsize=8,
-                    va="center")
-    tidy(ax)
-    ax.set_xlabel("iteration", color=MUTED, fontsize=9)
-    ax.set_ylabel("PSNR minus gray floor (dB), seeds averaged", color=MUTED, fontsize=9)
-    ax.set_title("All clients: PSNR gain over gray image vs iteration", color=INK, fontsize=11, loc="left")
-    ax.legend(fontsize=8, frameon=False, ncol=3)
-    fig.tight_layout()
-    fig.savefig(os.path.join(out, "psnr_gain_all_clients.png"), dpi=130)
-    plt.close(fig)
-    print("saved plots to", out)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.8), facecolor=BG)
+    for ax, (title, base, stem, dpsgd) in zip(axes, PANELS):
+        ax.set_facecolor(BG)
+        runs = [("none", base)] + [(f"1e-{k}", f"{stem}{k}") for k in (4, 3, 2)] + ([("dpsgd", dpsgd)] if dpsgd else [])
+        for key, folder in runs:
+            color, ls, label = STYLE[key]
+            x, y = series(folder)
+            ax.plot(x, y, color=color, ls=ls, lw=2.4 if key == "none" else 2, label=label, zorder=4 if key == "none" else 3)
+        ax.set_xlim(1, 30)
+        ax.set_ylim(0, 82)
+        ax.set_title(title, loc="left", fontsize=12, color=INK)
+        ax.set_xlabel("Round", color=MUTED)
+        ax.set_ylabel("Global student accuracy (%)", color=MUTED)
+        ax.grid(color=GRID, lw=1)
+        ax.set_axisbelow(True)
+        for s in ("top", "right"):
+            ax.spines[s].set_visible(False)
+        for s in ("left", "bottom"):
+            ax.spines[s].set_color(GRID)
+        ax.tick_params(colors=MUTED)
+        ax.legend(frameon=False, labelcolor=INK, loc="center right" if dpsgd else "upper left", bbox_to_anchor=(1, 0.42) if dpsgd else None, fontsize=9)
+    fig.suptitle("Convergence: frozen-teacher baseline vs each defense", x=0.01, ha="left", color=INK, fontsize=12)
+    fig.text(0.01, 0.005, "Global student accuracy after each round (State Farm: 5 unseen drivers; CIFAR-100: official "
+             "test set). Noise: client-side clip + Gaussian on each update; DP-SGD: per-image, last block only.",
+             fontsize=8, color=MUTED)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.95))
+    out = os.path.join(RES, "summary_plots", "convergence_baseline_vs_noise.png")
+    fig.savefig(out, dpi=150, facecolor=BG)
+    print("saved", out)
 
 
 if __name__ == "__main__":
