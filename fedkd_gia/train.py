@@ -35,6 +35,8 @@ def parse_args(argv=None):
     p.add_argument("--lr", type=float, default=3e-5)
     p.add_argument("--teacher_lr", type=float, default=None, help="private teacher learning rate (default: --lr)")
     p.add_argument("--weight_decay", type=float, default=0.0, help="AdamW decoupled weight decay for all models")
+    p.add_argument("--method", choices=["fedkd", "fedavg"], default="fedkd",
+                   help="fedavg = plain FedAvg baseline: only the student, cross-entropy, no teacher/projector")
     p.add_argument("--defense", choices=["none", "gaussian", "dpsgd"], default="none",
                    help="gaussian: clip each released student update to --clip and add N(0, (sigma*clip)^2) noise")
     p.add_argument("--clip", type=float, default=1.0, help="L2 bound on the released student update")
@@ -79,6 +81,11 @@ class Worker:
 
     def __init__(self, device, args):
         self.device = device
+        if getattr(args, "method", "fedkd") == "fedavg":
+            self.teacher = self.projector = None
+            self.student = build_student(args.num_classes, args.pretrained, args.freeze_embeddings,
+                                         getattr(args, "student_trainable_blocks", -1)).to(device)
+            return
         self.teacher = build_teacher(args.num_classes, args.pretrained, args.freeze_embeddings,
                                      args.teacher_trainable_blocks).to(device)
         self.student = build_student(args.num_classes, args.pretrained, args.freeze_embeddings,
@@ -88,7 +95,9 @@ class Worker:
 
 
 def init_client_state(args, worker):
-    """Every client starts from the same pretrained teacher and a fresh projector."""
+    """Every client starts from the same pretrained teacher and a fresh projector (FedAvg: no client state)."""
+    if worker.teacher is None:
+        return {}
     torch.manual_seed(args.seed)
     t = build_teacher(args.num_classes, args.pretrained, args.freeze_embeddings)
     pr = HiddenProjector(worker.student.depth, worker.student.embed_dim, worker.teacher.embed_dim)
@@ -139,6 +148,9 @@ def main(args):
         msg += f", held-out drivers {args.holdout_drivers} ({len(holdout_idx)} images)"
     print(msg, flush=True)
 
+    fedavg = args.method == "fedavg"
+    if fedavg and args.defense == "dpsgd":
+        raise SystemExit("--method fedavg supports --defense none|gaussian only")
     dp_plan = {}
     if args.defense == "dpsgd":
         # Each client's (q, steps) for the accountant; sigma is calibrated on the worst-off client (smallest N).
@@ -208,9 +220,10 @@ def main(args):
                 except queue.Empty:
                     return
                 try:
-                    cs = torch.load(client_path(ckpt_dir, cid), map_location="cpu")
-                    worker.teacher.load_state_dict(cs["teacher"])
-                    worker.projector.load_state_dict(cs["projector"])
+                    if not fedavg:
+                        cs = torch.load(client_path(ckpt_dir, cid), map_location="cpu")
+                        worker.teacher.load_state_dict(cs["teacher"])
+                        worker.projector.load_state_dict(cs["projector"])
                     worker.student.load_state_dict(global_state, strict=False)
                     if worker.device.type == "cuda":
                         torch.cuda.reset_peak_memory_stats(worker.device)
@@ -220,15 +233,18 @@ def main(args):
                                                  splits[cid]["train"], args, worker.device, seed)
                     # Private mentor after local training: on unseen drivers (split a; all of them in the
                     # final round) or on the client's own held-out images (within split).
-                    if args.split == "driver":
+                    if fedavg:
+                        pass
+                    elif args.split == "driver":
                         te_idx = holdout_idx if rnd + 1 == args.rounds else teacher_eval_idx
                     else:
                         te_idx = splits[cid]["test"]
-                    te_idx = te_idx[: args.max_eval or None]
-                    tp, ty, tl = predict(worker.teacher, images, labels, te_idx, args, worker.device)
-                    stats.update(teacher_test_acc=float((tp == ty).mean()), teacher_test_loss=tl,
-                                 teacher_test_macro_f1=macro_f1(tp, ty, args.num_classes))
-                    if args.split == "driver" and len(splits[cid]["test"]):
+                    if not fedavg:
+                        te_idx = te_idx[: args.max_eval or None]
+                        tp, ty, tl = predict(worker.teacher, images, labels, te_idx, args, worker.device)
+                        stats.update(teacher_test_acc=float((tp == ty).mean()), teacher_test_loss=tl,
+                                     teacher_test_macro_f1=macro_f1(tp, ty, args.num_classes))
+                    if not fedavg and args.split == "driver" and len(splits[cid]["test"]):
                         # Driver split with a local 80/20 split: also score the teacher on its own local test.
                         lp, ly, _ = predict(worker.teacher, images, labels, splits[cid]["test"][: args.max_eval or None],
                                             args, worker.device)
@@ -238,9 +254,10 @@ def main(args):
                         stats.update(gpu=worker.device.index,
                                      peak_alloc_gb=torch.cuda.max_memory_allocated(worker.device) / 2**30,
                                      peak_reserved_gb=torch.cuda.max_memory_reserved(worker.device) / 2**30)
-                    save_atomic({"teacher": {k: v.cpu() for k, v in worker.teacher.state_dict().items()},
-                                 "projector": {k: v.cpu() for k, v in worker.projector.state_dict().items()}},
-                                client_path(ckpt_dir, cid))
+                    if not fedavg:
+                        save_atomic({"teacher": {k: v.cpu() for k, v in worker.teacher.state_dict().items()},
+                                     "projector": {k: v.cpu() for k, v in worker.projector.state_dict().items()}},
+                                    client_path(ckpt_dir, cid))
                     with lock:
                         results[cid] = (delta, stats)
                     print(f"  round {rnd + 1} client {cid}: {json.dumps({k: round(v, 4) for k, v in stats.items()})}",
@@ -291,7 +308,7 @@ def main(args):
                 te_idx = splits[cid]["test"][: args.max_eval or None]
                 p_, y_, l_ = predict(w.student, images, labels, te_idx, args, w.device)
                 per_client[cid] = {"student_acc": float((p_ == y_).mean()), "student_loss": l_,
-                                   **{k: results[cid][1][k] for k in keep}}
+                                   **{k: results[cid][1][k] for k in keep if k in results[cid][1]}}
                 all_p.append(p_)
                 all_y.append(y_)
             all_p, all_y = np.concatenate(all_p), np.concatenate(all_y)
@@ -309,8 +326,9 @@ def main(args):
             "global_student_acc": float((all_p == all_y).mean()),
             "global_student_macro_f1": macro_f1(all_p, all_y, args.num_classes),
             "mean_client_student_acc": float(np.mean([v["student_acc"] for v in (per_driver or per_client).values()])),
-            "mean_client_teacher_acc": float(np.mean([v["teacher_test_acc"] for v in per_client.values()])),
-            "mean_client_teacher_macro_f1": float(np.mean([v["teacher_test_macro_f1"] for v in per_client.values()])),
+            "mean_client_teacher_acc": None if fedavg else float(np.mean([v["teacher_test_acc"] for v in per_client.values()])),
+            "mean_client_teacher_macro_f1": (None if fedavg else
+                                             float(np.mean([v["teacher_test_macro_f1"] for v in per_client.values()]))),
             "per_heldout_driver": per_driver,
             "round_seconds": time.time() - r0,
             "mean_update_norm": float(np.mean([results[c][1]["update_norm"] for c in clients])),
@@ -330,9 +348,10 @@ def main(args):
             json.dump({"completed_rounds": rnd + 1}, f)
         round_times.append(time.time() - r0)
         print(f"ROUND {rnd + 1}/{args.rounds}: global student acc {rec['global_student_acc']:.4f} "
-              f"F1 {rec['global_student_macro_f1']:.4f} | mean teacher acc {rec['mean_client_teacher_acc']:.4f} "
-              f"F1 {rec['mean_client_teacher_macro_f1']:.4f} "
-              f"| update norm {rec['mean_update_norm']:.4g}"
+              f"F1 {rec['global_student_macro_f1']:.4f} "
+              + ("" if fedavg else f"| mean teacher acc {rec['mean_client_teacher_acc']:.4f} "
+                 f"F1 {rec['mean_client_teacher_macro_f1']:.4f} ")
+              + f"| update norm {rec['mean_update_norm']:.4g}"
               + (f" | eps {rec['dp_epsilon']:.4g}" if rec['dp_epsilon'] is not None else "")
               + f" | {rec['round_seconds'] / 60:.1f} min", flush=True)
 

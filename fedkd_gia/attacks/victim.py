@@ -70,18 +70,24 @@ def main():
         # One DP-SGD step exactly as in training: same sigma, per-image clip and jointly clipped parameter set.
         args.sigma, args.clip = train_cfg["dp_sigma"], train_cfg["dp_clip"]
         print(f"DP-SGD victim step: sigma={args.sigma:.4f} clip={args.clip}", flush=True)
-    teacher = build_teacher(nc, pretrained=False,
-                            trainable_blocks=train_cfg.get("teacher_trainable_blocks", -1)).to(device)
-    projector = HiddenProjector(student.depth, student.embed_dim, teacher.embed_dim).train_last(
-        train_cfg.get("projector_trainable_layers", -1)).to(device)
+    fedavg = train_cfg.get("method", "fedkd") == "fedavg"  # plain FedAvg baseline: no teacher, CE only
+    if fedavg and args.defense == "dpsgd":
+        raise SystemExit("--defense dpsgd is not implemented for a FedAvg baseline")
+    teacher = projector = None
+    if not fedavg:
+        teacher = build_teacher(nc, pretrained=False,
+                                trainable_blocks=train_cfg.get("teacher_trainable_blocks", -1)).to(device)
+        projector = HiddenProjector(student.depth, student.embed_dim, teacher.embed_dim).train_last(
+            train_cfg.get("projector_trainable_layers", -1)).to(device)
     params = {n: p_ for n, p_ in student.named_parameters() if p_.requires_grad}
 
     index = {}
     for ci, cid in enumerate(clients):
-        cs = torch.load(os.path.join(args.baseline_dir, "ckpt", f"client_{cid}.pt"), map_location="cpu")
-        teacher.load_state_dict(cs["teacher"])
-        projector.load_state_dict(cs["projector"])
-        teacher.eval(); projector.eval()
+        if not fedavg:
+            cs = torch.load(os.path.join(args.baseline_dir, "ckpt", f"client_{cid}.pt"), map_location="cpu")
+            teacher.load_state_dict(cs["teacher"])
+            projector.load_state_dict(cs["projector"])
+            teacher.eval(); projector.eval()
 
         rng = np.random.default_rng(args.seed * 1000 + ci)
         train_idx = np.array(splits[cid]["train"])
@@ -90,7 +96,12 @@ def main():
 
         x = to_input(images, idx).to(device)
         y = torch.as_tensor(labels[idx], device=device)
-        loss, _, _, parts = fedkd_loss(teacher(x, return_internals=True), student(x, return_internals=True), projector, y)
+        if fedavg:
+            loss = torch.nn.functional.cross_entropy(student(x), y)
+            parts = {"ce_s": loss.item(), "loss": loss.item()}
+        else:
+            loss, _, _, parts = fedkd_loss(teacher(x, return_internals=True), student(x, return_internals=True),
+                                           projector, y)
         if args.defense == "dpsgd":
             allp = _trainable({"t": teacher, "s": student, "p": projector})
             g, _ = make_sample_grad(teacher, student, projector, False, device.type)(

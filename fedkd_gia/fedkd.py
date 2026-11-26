@@ -58,12 +58,17 @@ def fedkd_loss(t_out, s_out, projector, y, with_parts=True):
 def client_update(teacher, student, projector, images, labels, train_idx, args, device, seed):
     """Run `args.local_epochs` of FedKD local training. Returns the student delta and train stats."""
     start = {k: v.clone() for k, v in shared_state(student).items()}
-    teacher.train(); student.train(); projector.train()
+    fedavg = teacher is None  # plain FedAvg baseline: student only, cross-entropy
+    student.train()
+    if not fedavg:
+        teacher.train(); projector.train()
     # AdamW with weight_decay=0 is identical to Adam; teacher_lr=None keeps one learning rate for all.
     teacher_lr = getattr(args, "teacher_lr", None) or args.lr
     wd = getattr(args, "weight_decay", 0.0)
-    groups = [{"params": [p for p in teacher.parameters() if p.requires_grad], "lr": teacher_lr},
-              {"params": [p for m in (student, projector) for p in m.parameters() if p.requires_grad], "lr": args.lr}]
+    groups = [{"params": [p for m in (student, projector) if m is not None for p in m.parameters() if p.requires_grad],
+               "lr": args.lr}]
+    if not fedavg:
+        groups.insert(0, {"params": [p for p in teacher.parameters() if p.requires_grad], "lr": teacher_lr})
     opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=wd)
     use_amp = device.type == "cuda" and bool(args.amp)
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
@@ -77,9 +82,14 @@ def client_update(teacher, student, projector, images, labels, train_idx, args, 
         for x, y in loader:
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             with torch.autocast(device.type, dtype=torch.float16, enabled=use_amp):
-                t_out = teacher(x, return_internals=True)
-                s_out = student(x, return_internals=True)
-                loss, t_logits, s_logits, parts = fedkd_loss(t_out, s_out, projector, y)
+                if fedavg:
+                    s_logits = student(x).float()
+                    loss = F.cross_entropy(s_logits, y)
+                    t_logits, parts = None, {"ce_s": loss.item(), "loss": loss.item()}
+                else:
+                    t_out = teacher(x, return_internals=True)
+                    s_out = student(x, return_internals=True)
+                    loss, t_logits, s_logits, parts = fedkd_loss(t_out, s_out, projector, y)
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.step(opt)
@@ -88,7 +98,7 @@ def client_update(teacher, student, projector, images, labels, train_idx, args, 
                 sums[k] = sums.get(k, 0.0) + v
             steps += 1
             n_seen += len(y)
-            correct_t += (t_logits.argmax(1) == y).sum().item()
+            correct_t += 0 if t_logits is None else (t_logits.argmax(1) == y).sum().item()
             correct_s += (s_logits.argmax(1) == y).sum().item()
             if args.max_steps and steps >= args.max_steps:
                 break
