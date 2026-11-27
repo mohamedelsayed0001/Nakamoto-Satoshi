@@ -101,7 +101,7 @@ def main():
             parts = {"ce_s": loss.item(), "loss": loss.item()}
         else:
             loss, _, _, parts = fedkd_loss(teacher(x, return_internals=True), student(x, return_internals=True),
-                                           projector, y)
+                                           projector, y, hid_weight=train_cfg.get("hid_weight", 1.0))
         if args.defense == "dpsgd":
             allp = _trainable({"t": teacher, "s": student, "p": projector})
             g, _ = make_sample_grad(teacher, student, projector, False, device.type)(

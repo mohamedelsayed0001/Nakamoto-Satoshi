@@ -37,6 +37,8 @@ def parse_args(argv=None):
     p.add_argument("--weight_decay", type=float, default=0.0, help="AdamW decoupled weight decay for all models")
     p.add_argument("--method", choices=["fedkd", "fedavg"], default="fedkd",
                    help="fedavg = plain FedAvg baseline: only the student, cross-entropy, no teacher/projector")
+    p.add_argument("--hid_weight", type=float, default=1.0,
+                   help="weight of FedKD's hidden-state + attention loss (0 = ablation without it)")
     p.add_argument("--defense", choices=["none", "gaussian", "dpsgd"], default="none",
                    help="gaussian: clip each released student update to --clip and add N(0, (sigma*clip)^2) noise")
     p.add_argument("--clip", type=float, default=1.0, help="L2 bound on the released student update")

@@ -25,7 +25,8 @@ from dp import clip_and_noise, flat_norm
 from models import shared_state
 
 
-def fedkd_loss(t_out, s_out, projector, y, with_parts=True):
+def fedkd_loss(t_out, s_out, projector, y, with_parts=True, hid_weight=1.0):
+    """hid_weight scales L_hid (1 = FedKD as published, 0 = ablation without hidden-state/attention distillation)."""
     t_logits, t_hidden, t_attn = t_out
     s_logits, s_hidden, s_attn = s_out
     t_logits, s_logits = t_logits.float(), s_logits.float()
@@ -36,8 +37,8 @@ def fedkd_loss(t_out, s_out, projector, y, with_parts=True):
     kl_t = F.kl_div(F.log_softmax(t_logits, 1), F.softmax(s_logits.detach(), 1), reduction="batchmean")
 
     ratio = len(t_hidden) // len(s_hidden)
-    hid = 0.0
-    for i in range(len(s_hidden)):
+    hid = torch.zeros((), device=s_logits.device)
+    for i in (range(len(s_hidden)) if hid_weight else []):
         j = (i + 1) * ratio - 1
         hid = hid + F.mse_loss(projector(i, s_hidden[i]).float(), t_hidden[j].float())
         ta = t_attn[j]
@@ -47,7 +48,7 @@ def fedkd_loss(t_out, s_out, projector, y, with_parts=True):
         hid = hid + F.mse_loss(s_attn[i].float(), ta.float())
 
     adaptive = (ce_t + ce_s).detach()
-    total = ce_t + ce_s + (kl_t + kl_s + 2 * hid) / adaptive
+    total = ce_t + ce_s + (kl_t + kl_s + 2 * hid_weight * hid) / adaptive
     if not with_parts:  # inside torch.func transforms, where .item() is not allowed
         return total, t_logits, s_logits, torch.stack([ce_t, ce_s, kl_t, kl_s, hid, total]).detach()
     parts = {"ce_t": ce_t.item(), "ce_s": ce_s.item(), "kl_t": kl_t.item(), "kl_s": kl_s.item(),
@@ -89,7 +90,8 @@ def client_update(teacher, student, projector, images, labels, train_idx, args, 
                 else:
                     t_out = teacher(x, return_internals=True)
                     s_out = student(x, return_internals=True)
-                    loss, t_logits, s_logits, parts = fedkd_loss(t_out, s_out, projector, y)
+                    loss, t_logits, s_logits, parts = fedkd_loss(t_out, s_out, projector, y,
+                                                                 hid_weight=getattr(args, "hid_weight", 1.0))
             opt.zero_grad(set_to_none=True)
             scaler.scale(loss).backward()
             scaler.step(opt)
