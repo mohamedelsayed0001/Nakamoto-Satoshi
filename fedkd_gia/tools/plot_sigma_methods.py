@@ -1,4 +1,4 @@
-"""Student accuracy vs noise level for FedKD (published), FedKD without hidden-state loss and FedAvg (both datasets).
+"""Student accuracy vs noise level for FedKD without hidden-state loss and FedAvg (both datasets).
 
 Each point is the mean global student accuracy over the last 5 of 30 rounds (State Farm moves 2-4 points per round).
 """
@@ -14,9 +14,6 @@ RES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 INK, MUTED, GRID, BG = "#1f1f1e", "#6b6a63", "#e4e3de", "#fcfcfb"
 SIGMAS = ["0", "1e-4", "1e-3", "1e-2"]
 METHODS = {  # label: (color, linestyle, marker, {dataset: [folder per sigma]})
-    "FedKD (published loss)": ("#eb6834", "-", "o", {
-        "sf": ["statefarm_baseline_frozen", "dp_sf_s1em4", "dp_sf_s1em3", "dp_sf_s1em2"],
-        "c100": ["cifar100_baseline_frozen", "dp_c100_s1em4", "dp_c100_s1em3", "dp_c100_s1em2"]}),
     "FedKD without hidden-state loss": ("#2a78d6", "-", "s", {
         "sf": ["fedkd_nohid_sf", "fedkd_nohid_sf_s1em4", "fedkd_nohid_sf_s1em3", "fedkd_nohid_sf_s1em2"],
         "c100": ["fedkd_nohid_c100", "fedkd_nohid_c100_s1em4", "fedkd_nohid_c100_s1em3", "fedkd_nohid_c100_s1em2"]}),
@@ -55,7 +52,7 @@ def main():
             ax.spines[s].set_color(GRID)
         ax.tick_params(colors=MUTED)
         ax.legend(frameon=False, labelcolor=INK, loc="lower left", fontsize=9)
-    fig.suptitle("Accuracy under noise: FedKD vs FedKD without hidden-state loss vs FedAvg", x=0.01, ha="left",
+    fig.suptitle("Accuracy under noise: FedKD without hidden-state loss vs FedAvg", x=0.01, ha="left",
                  color=INK, fontsize=12)
     fig.text(0.01, 0.005, "Mean of the last 5 of 30 rounds. Same student, clip norms (State Farm 4, CIFAR 2) and noise in "
              "every method; ε per client: 1.5e9 / 1.5e7 / 1.5e5.", fontsize=8, color=MUTED)
