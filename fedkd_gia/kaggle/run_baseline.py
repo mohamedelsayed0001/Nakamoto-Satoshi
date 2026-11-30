@@ -49,4 +49,12 @@ if MODE == "bench":
     args += ["--rounds", "1", "--max_clients", "4", "--local_epochs", "1", "--max_steps", "60", "--max_eval", "64"]
 
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Optional oracle teacher: train one ViT-B centrally on all clients' training data first, then start every
+# client's (frozen) teacher from it. FEDKD_CENTRAL_ARGS: extra train_central.py arguments (split, epochs, ...).
+central = os.environ.get("FEDKD_CENTRAL_ARGS")
+if central is not None:
+    teacher_path = "/kaggle/working/central_teacher/teacher.pt"
+    subprocess.run([sys.executable, "train_central.py", "--data_root", data_root, "--cache_dir", "/tmp/fedkd_cache",
+                    "--out", teacher_path, *central.split()], check=True)
+    args += ["--teacher_init", teacher_path, "--freeze_teacher", "1"]
 subprocess.run(args, check=True)

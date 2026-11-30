@@ -61,14 +61,16 @@ def client_update(teacher, student, projector, images, labels, train_idx, args, 
     start = {k: v.clone() for k, v in shared_state(student).items()}
     fedavg = teacher is None  # plain FedAvg baseline: student only, cross-entropy
     student.train()
+    frozen_t = not fedavg and getattr(args, "freeze_teacher", 0)
     if not fedavg:
-        teacher.train(); projector.train()
+        projector.train()
+        teacher.eval() if frozen_t else teacher.train()
     # AdamW with weight_decay=0 is identical to Adam; teacher_lr=None keeps one learning rate for all.
     teacher_lr = getattr(args, "teacher_lr", None) or args.lr
     wd = getattr(args, "weight_decay", 0.0)
     groups = [{"params": [p for m in (student, projector) if m is not None for p in m.parameters() if p.requires_grad],
                "lr": args.lr}]
-    if not fedavg:
+    if not fedavg and not frozen_t:
         groups.insert(0, {"params": [p for p in teacher.parameters() if p.requires_grad], "lr": teacher_lr})
     opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=wd)
     use_amp = device.type == "cuda" and bool(args.amp)
@@ -88,7 +90,8 @@ def client_update(teacher, student, projector, images, labels, train_idx, args, 
                     loss = F.cross_entropy(s_logits, y)
                     t_logits, parts = None, {"ce_s": loss.item(), "loss": loss.item()}
                 else:
-                    t_out = teacher(x, return_internals=True)
+                    with torch.set_grad_enabled(not frozen_t):
+                        t_out = teacher(x, return_internals=True)
                     s_out = student(x, return_internals=True)
                     loss, t_logits, s_logits, parts = fedkd_loss(t_out, s_out, projector, y,
                                                                  hid_weight=getattr(args, "hid_weight", 1.0))

@@ -57,6 +57,10 @@ def parse_args(argv=None):
                    help=">=0: train only the last N hidden-projector maps (-1: all)")
     p.add_argument("--teacher_trainable_blocks", type=int, default=-1,
                    help="train only the last N teacher blocks (+ norm, head); -1 = all blocks")
+    p.add_argument("--teacher_init", default=None,
+                   help="state_dict every client's teacher starts from (e.g. train_central.py output)")
+    p.add_argument("--freeze_teacher", type=int, default=0,
+                   help="1 = teacher is never updated (eval mode, no gradients); with --teacher_init: oracle teacher")
     p.add_argument("--split", choices=["driver", "within", "iid"], default="driver",
                    help="driver: held-out drivers are an unseen test set (split a); within: 80/20 inside each driver")
     p.add_argument("--holdout_drivers", default="p064,p066,p072,p075,p081")
@@ -92,6 +96,9 @@ class Worker:
                                      args.teacher_trainable_blocks).to(device)
         self.student = build_student(args.num_classes, args.pretrained, args.freeze_embeddings,
                                      getattr(args, "student_trainable_blocks", -1)).to(device)
+        if getattr(args, "freeze_teacher", 0):
+            for p in self.teacher.parameters():
+                p.requires_grad = False
         self.projector = HiddenProjector(self.student.depth, self.student.embed_dim, self.teacher.embed_dim).train_last(
             getattr(args, "projector_trainable_layers", -1)).to(device)
 
@@ -102,6 +109,8 @@ def init_client_state(args, worker):
         return {}
     torch.manual_seed(args.seed)
     t = build_teacher(args.num_classes, args.pretrained, args.freeze_embeddings)
+    if getattr(args, "teacher_init", None):
+        t.load_state_dict(torch.load(args.teacher_init, map_location="cpu"))
     pr = HiddenProjector(worker.student.depth, worker.student.embed_dim, worker.teacher.embed_dim)
     return {"teacher": t.state_dict(), "projector": pr.state_dict()}
 
