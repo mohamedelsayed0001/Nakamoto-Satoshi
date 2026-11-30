@@ -333,6 +333,51 @@ def dpsgd_sheet(wb, results_dir):
                   "iterations, 2 seeds. Gain = consensus PSNR minus gray-image PSNR.").font = Font(name=FONT, italic=True)
 
 
+def seeds_and_early_sheets(wb, results_dir):
+    """State Farm sigma=1e-2 seed repeats, and round-2 (early) attack leakage vs sigma."""
+    def last5(folder):
+        f = os.path.join(results_dir, folder, "run", "metrics.jsonl")
+        if not os.path.exists(f):
+            return None
+        recs = [json.loads(l) for l in open(f) if l.strip()]
+        return sum(r["global_student_acc"] for r in recs[-5:]) / 5
+
+    rows = []
+    for name, base in [("FedAvg (student only)", "fedavg_sf_s1em2"),
+                       ("FedKD without hidden-state loss", "fedkd_nohid_sf_s1em2")]:
+        vals = [last5(base), last5(base + "_seed43"), last5(base + "_seed44")]
+        got = [v for v in vals if v is not None]
+        mean = sum(got) / len(got)
+        sd = (sum((v - mean) ** 2 for v in got) / (len(got) - 1)) ** 0.5 if len(got) > 1 else None
+        rows.append([name, *vals, mean, sd, len(got)])
+    ws = wb.create_sheet("SF_sigma1e-2_Seeds")
+    write_table(ws, 1, ["Method", "Seed 42 (last-5 mean acc)", "Seed 43", "Seed 44", "Mean", "Std (sample)", "Seeds"],
+                rows, {2: "0.00%", 3: "0.00%", 4: "0.00%", 5: "0.00%", 6: "0.00%"})
+    ws.cell(row=len(rows) + 3, column=1, value="State Farm, clip 4, sigma 1e-2 on each released student update, 30 "
+            "rounds. Accuracy = global student on the 5 unseen drivers, mean of the last 5 rounds. Empty = not run "
+            "yet.").font = Font(name=FONT, italic=True)
+
+    rows = []
+    for sg, label in [("s0", "no noise"), ("s1em4", "1e-4"), ("s1em3", "1e-3"), ("s1em2", "1e-2")]:
+        for m, mname in [("FEDAVG", "FedAvg (student only)"), ("FEDKD_NOHID", "FedKD without hidden-state loss")]:
+            for c in ("p002", "p012"):
+                f = os.path.join(results_dir, f"EARLY_SF_{sg}_{m}_S1", c, "results.jsonl")
+                if not os.path.exists(f):
+                    continue
+                r = json.loads(open(f).readline())
+                rows.append([label, mname, c, r["label_acc"], r["psnr_consensus"], r["psnr_gray_floor"],
+                             r["psnr_consensus"] - r["psnr_gray_floor"], min(r["final_grad_loss"])])
+    if rows:
+        ws = wb.create_sheet("SF_Early_vs_Sigma")
+        write_table(ws, 1, ["Sigma", "Method", "Client", "Label restoration acc", "PSNR consensus (dB)",
+                            "PSNR gray floor (dB)", "Gain (dB)", "Final grad-match loss (best seed)"],
+                    rows, {4: "0.00%", 5: "0.00", 6: "0.00", 7: "0.00", 8: "0.000"})
+        ws.cell(row=len(rows) + 3, column=1, value="State Farm, early-round attack: 1 round of training at that "
+                "sigma, then attack the round-2 upload (batch 8, same victim batches as round 30). GradInversion "
+                "S1, 20k iterations, 2 seeds. Gain = consensus PSNR minus gray-image PSNR.").font = Font(name=FONT,
+                                                                                                         italic=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--results", default=os.path.join(os.path.dirname(os.path.dirname(__file__)), "results"))
@@ -370,6 +415,7 @@ def main():
     comparison_sheet(wb, args.results)
     dp_sheets(wb, args.results)
     dpsgd_sheet(wb, args.results)
+    seeds_and_early_sheets(wb, args.results)
     for exp in [e for e in sorted(os.listdir(args.results)) if not e.startswith("old_")]:
         plots = sorted(glob.glob(os.path.join(args.results, exp, "plots", "*.png")))
         if plots:
