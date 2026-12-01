@@ -396,13 +396,14 @@ def oracle_sheet(wb, results_dir):
             fa, _ = last5(f"fedavg_{ds}_{tag}")
             nh, _ = last5(("fedkd_nohid_sf" if ds == "sf" else "fedkd_nohid_c100") + ("" if tag == "s0" else f"_{tag}"))
             teacher = recs[-1]["mean_client_teacher_acc"]
-            rows.append([dname, sg, teacher, fa, nh, o, o - fa, teacher - fa])
+            rows.append([dname, sg, teacher, fa, nh, o, o - fa, teacher - fa, teacher - o])
     if not rows:
         return
     ws = wb.create_sheet("Oracle_Teacher")
     write_table(ws, 1, ["Dataset", "Sigma", "Oracle teacher acc", "FedAvg (last-5)", "FedKD nohid, private teachers (last-5)",
-                        "FedKD nohid, oracle teacher (last-5)", "Gap oracle FedKD - FedAvg", "Teacher lead over FedAvg"],
-                rows, {3: "0.00%", 4: "0.00%", 5: "0.00%", 6: "0.00%", 7: "0.00%", 8: "0.00%"})
+                        "FedKD nohid, oracle teacher (last-5)", "Gap oracle FedKD - FedAvg", "Teacher lead over FedAvg student",
+                        "Teacher lead over its own (oracle FedKD) student"],
+                rows, {3: "0.00%", 4: "0.00%", 5: "0.00%", 6: "0.00%", 7: "0.00%", 8: "0.00%", 9: "0.00%"})
     ws.cell(row=len(rows) + 3, column=1, value="Oracle teacher: ViT-B fine-tuned centrally (all blocks, lr 2e-5, 3 epochs, "
             "cosine) on the union of all clients' training splits, then frozen in every client; FedKD without "
             "hidden-state loss otherwise unchanged. Accuracy on the same test set as the student (State Farm: 5 unseen "
