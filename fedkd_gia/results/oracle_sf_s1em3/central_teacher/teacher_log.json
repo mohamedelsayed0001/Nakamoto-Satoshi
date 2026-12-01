@@ -1,0 +1,45 @@
+{
+  "config": {
+    "data_root": "/kaggle/input/competitions/state-farm-distracted-driver-detection",
+    "cache_dir": "/tmp/fedkd_cache",
+    "out": "/kaggle/working/central_teacher/teacher.pt",
+    "split": "driver",
+    "holdout_drivers": "p064,p066,p072,p075,p081",
+    "client_test_frac": 0.2,
+    "num_clients": 30,
+    "test_frac": 0.2,
+    "seed": 42,
+    "epochs": 3,
+    "batch_size": 32,
+    "eval_batch_size": 64,
+    "lr": 2e-05,
+    "weight_decay": 0.05,
+    "num_workers": 0,
+    "amp": 1,
+    "freeze_embeddings": 1,
+    "num_classes": 10
+  },
+  "epochs": [
+    {
+      "epoch": 1,
+      "train_loss": 0.2063644482565498,
+      "test_acc": 0.800104248110503,
+      "test_loss": 0.6241893595648147,
+      "minutes": 4.761199374993642
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.008324807834406815,
+      "test_acc": 0.7930675006515507,
+      "test_loss": 0.6777526774289072,
+      "minutes": 8.239525628089904
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.0006196438780691472,
+      "test_acc": 0.7967161845191556,
+      "test_loss": 0.6565364397982616,
+      "minutes": 11.696790170669555
+    }
+  ]
+}

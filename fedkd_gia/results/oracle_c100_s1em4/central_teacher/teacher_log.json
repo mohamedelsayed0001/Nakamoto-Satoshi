@@ -1,0 +1,45 @@
+{
+  "config": {
+    "data_root": "/tmp/cifar100",
+    "cache_dir": "/tmp/fedkd_cache",
+    "out": "/kaggle/working/central_teacher/teacher.pt",
+    "split": "iid",
+    "holdout_drivers": "p064,p066,p072,p075,p081",
+    "client_test_frac": 0.0,
+    "num_clients": 30,
+    "test_frac": 0.2,
+    "seed": 42,
+    "epochs": 3,
+    "batch_size": 32,
+    "eval_batch_size": 64,
+    "lr": 2e-05,
+    "weight_decay": 0.05,
+    "num_workers": 0,
+    "amp": 1,
+    "freeze_embeddings": 1,
+    "num_classes": 100
+  },
+  "epochs": [
+    {
+      "epoch": 1,
+      "train_loss": 0.6834234316066039,
+      "test_acc": 0.8918,
+      "test_loss": 0.35681150431632996,
+      "minutes": 16.615289107958475
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.11986510281852208,
+      "test_acc": 0.9199,
+      "test_loss": 0.2830093419313431,
+      "minutes": 24.020060833295187
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.0292856053048797,
+      "test_acc": 0.9255,
+      "test_loss": 0.26866619526147845,
+      "minutes": 31.423382794857027
+    }
+  ]
+}

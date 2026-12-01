@@ -378,6 +378,37 @@ def seeds_and_early_sheets(wb, results_dir):
                                                                                                          italic=True)
 
 
+def oracle_sheet(wb, results_dir):
+    """Oracle-teacher test: one ViT-B trained centrally on all clients' training data, frozen in every client."""
+    def last5(folder):
+        f = os.path.join(results_dir, folder, "run", "metrics.jsonl")
+        if not os.path.exists(f):
+            return None, None
+        recs = [json.loads(l) for l in open(f) if l.strip()]
+        return sum(r["global_student_acc"] for r in recs[-5:]) / 5, recs
+
+    rows = []
+    for ds, dname in [("sf", "State Farm"), ("c100", "CIFAR-100")]:
+        for tag, sg in [("s0", "no noise"), ("s1em4", "1e-4"), ("s1em3", "1e-3"), ("s1em2", "1e-2")]:
+            o, recs = last5(f"oracle_{ds}_{tag}")
+            if o is None:
+                continue
+            fa, _ = last5(f"fedavg_{ds}_{tag}")
+            nh, _ = last5(("fedkd_nohid_sf" if ds == "sf" else "fedkd_nohid_c100") + ("" if tag == "s0" else f"_{tag}"))
+            teacher = recs[-1]["mean_client_teacher_acc"]
+            rows.append([dname, sg, teacher, fa, nh, o, o - fa, teacher - fa])
+    if not rows:
+        return
+    ws = wb.create_sheet("Oracle_Teacher")
+    write_table(ws, 1, ["Dataset", "Sigma", "Oracle teacher acc", "FedAvg (last-5)", "FedKD nohid, private teachers (last-5)",
+                        "FedKD nohid, oracle teacher (last-5)", "Gap oracle FedKD - FedAvg", "Teacher lead over FedAvg"],
+                rows, {3: "0.00%", 4: "0.00%", 5: "0.00%", 6: "0.00%", 7: "0.00%", 8: "0.00%"})
+    ws.cell(row=len(rows) + 3, column=1, value="Oracle teacher: ViT-B fine-tuned centrally (all blocks, lr 2e-5, 3 epochs, "
+            "cosine) on the union of all clients' training splits, then frozen in every client; FedKD without "
+            "hidden-state loss otherwise unchanged. Accuracy on the same test set as the student (State Farm: 5 unseen "
+            "drivers; CIFAR-100: official test set). 1 seed per cell.").font = Font(name=FONT, italic=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--results", default=os.path.join(os.path.dirname(os.path.dirname(__file__)), "results"))
@@ -416,6 +447,7 @@ def main():
     dp_sheets(wb, args.results)
     dpsgd_sheet(wb, args.results)
     seeds_and_early_sheets(wb, args.results)
+    oracle_sheet(wb, args.results)
     for exp in [e for e in sorted(os.listdir(args.results)) if not e.startswith("old_")]:
         plots = sorted(glob.glob(os.path.join(args.results, exp, "plots", "*.png")))
         if plots:
