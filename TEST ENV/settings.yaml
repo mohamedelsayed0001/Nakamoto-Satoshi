@@ -1,12 +1,12 @@
 # ============================================================================
 #  SHARED EXPERIMENT SETTINGS — every approach runs under exactly these.
-#  Baseline: Fashion-MNIST + MLP, non-IID clients, heterogeneous devices, fixed virtual-time budget.
-#  Values marked (tuned) were chosen by tuning.ipynb for synchronous FedAvg.
-#  To reproduce the original MNIST notebooks instead, use settings_mnist_reference.yaml.
+#  Baseline: MNIST + MLP, non-IID clients, heterogeneous devices, fixed simulated-time budget.
+#  This is the file to edit: change the dataset, the number of clients, the devices or the budget here.
+#  Presets live next to it (settings_cifar10.yaml); choose one in run_all.ipynb and compare.ipynb.
 # ============================================================================
 
 # ---------- data ----------
-dataset: mnist       # mnist | fashion_mnist
+dataset: mnist              # mnist | fashion_mnist | cifar10
 data_dir: ../data           # relative to this folder
 train_samples: 12000        # images shared out to clients (of 60,000)
 validation_samples: 5000    # held-out training images, used to score tuning
@@ -15,29 +15,38 @@ partition: dirichlet        # iid | dirichlet
 dirichlet_alpha: 0.5        # smaller = more non-IID
 
 # ---------- clients / local training ----------
-num_clients: 10             # (tuned)
-local_epochs: 2             # matches the outer test notebooks
-batch_size: 64              # matches the outer test notebooks
-lr: 0.03                    # matches the outer test notebooks
+num_clients: 10
+concurrency: null           # clients training at once; null = all of them (the papers use e.g. 20 of 100)
+local_epochs: 2
+batch_size: 64
+lr: 0.03
 momentum: 0.9
 model: simple_nn            # simple_nn (MLP) | cnn | cifar_cnn
 
 # ---------- devices (heterogeneity) ----------
-# Use "random" so these settings work for any num_clients value.
-speeds: random              # generated independently for each client
-download_latency: random    # generated independently for each client
-upload_latency: random      # generated independently for each client
+# "random" works for any num_clients value; a list needs one value per client.
+speeds: random              # relative training speed of each client (1.0 = the median client)
 random_spread: 0.8          # bigger = more heterogeneous (lognormal sigma)
-speed_batch_size: 64        # a batch of 32 costs half as long as a batch of 64
+speed_jitter: 0.2           # random variation of a client's speed from one job to the next (0 = none)
+speed_batch_size: 64        # used only when seconds_per_batch is null
+
+# ---------- the clock: real seconds ----------
+seconds_per_batch: auto     # auto = measured once on this machine (results/calibration.json) | a number | null = abstract time units
+device_slowdown: 10         # the median client is this many times slower than this machine (assumption: an edge device vs a laptop)
+bandwidth: random           # random = latency is model size / link speed | null = use the two latency lists below
+download_mbps: 20           # median download speed, megabits per second
+upload_mbps: 5              # median upload speed
+download_latency: random    # used only when bandwidth is null
+upload_latency: random      # used only when bandwidth is null
+time_quantum: auto          # length of a training slice; auto = the time of one batch on the median client
 
 # ---------- simulation budget ----------
-time_quantum: 1.0
-max_updates: 100              # matches 5 rounds x 10 clients in the outer tests
-max_time: null              # ... every approach gets the same 3000 virtual seconds
+max_time: 30                # every approach gets the same simulated seconds
+max_updates: null           # or stop after this many client updates
 
 # ---------- runs ----------
-seeds: [42]                 # use 3+ seeds for real comparisons
+seeds: [1, 2, 3]            # 3+ seeds: one seed cannot separate approaches
 eval_every: 1               # (used only when eval_interval is null)
-eval_interval: 10          # evaluate every 100 virtual seconds
+eval_interval: 1            # evaluate every N simulated seconds
 shared_shuffle_rng: true    # matches the outer test notebooks
 device: auto                # auto | cpu | cuda

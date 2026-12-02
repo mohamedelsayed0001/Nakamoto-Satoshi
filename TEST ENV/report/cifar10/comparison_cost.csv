@@ -1,0 +1,12 @@
+approach,server_ms_per_update,server_state_mb,server_state_models,download_mb,upload_mb,mb_per_update
+Synchronous wait-for-all,0.268,15.1,20.0,231.6,231.6,1.51
+FedAsync model mixing,0.645,0.76,1.0,1024.6,1009.5,1.52
+Async delta no buffer,1.293,0.76,1.0,1024.6,1009.5,1.52
+Async staleness unweighted K=5,0.295,3.78,5.0,1024.6,1009.5,1.52
+FedBuff K=5,0.771,3.78,5.0,1024.6,1009.5,1.52
+FedBuff normalised sample weights K=5,1.004,3.78,5.0,1024.6,1009.5,1.52
+CA2FL cached calibration K=5,4.432,80.06,106.0,1024.6,1009.5,1.52
+FADAS adaptive K=5,0.885,6.04,8.0,1024.6,1009.5,1.52
+FedAT asynchronous tiers T=3,0.443,16.62,22.0,870.0,860.5,1.52
+FedCure coalitions M=3,0.464,46.82,62.0,339.9,334.1,1.52
+FedASMU staleness-aware update,0.867,191.58,253.7,1874.0,953.1,2.24

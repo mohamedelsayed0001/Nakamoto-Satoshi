@@ -1,47 +1,51 @@
 # FL lab
 
-Everything is a notebook.
+Event-driven simulator for comparing asynchronous federated learning methods. Everything is a notebook.
 
 ```
-fl_lab/
-├── settings.yaml            shared conditions for ALL approaches: CIFAR-10 baseline (data, clients, devices, budget, seeds)
-├── settings_mnist_reference.yaml   the original MNIST setup (reproduces the old notebooks exactly)
-├── tuning.ipynb             tunes lr, batch size, local epochs, clients for the baseline; writes them into settings.yaml
-├── simulator.ipynb          the shared engine; every approach runs it with  %run ../simulator.ipynb
-├── approaches/              one notebook per approach: open it and Run All
-│   ├── sync_fedavg.ipynb          notebook 01
-│   ├── fedasync.ipynb             notebook 02
-│   ├── fedasync_staleness.ipynb   notebook 03, fixed (staleness now really scales the update)
-│   ├── buffered_fedavg.ipynb      notebook 04
-│   └── fedbuff.ipynb              notebook 05
-├── run_all.ipynb            runs every approach notebook (saves each with its outputs)
-├── compare.ipynb            reads ALL results and plots them together, with notes on each plot
-├── CLAUDE.md                instructions an AI assistant follows to add a new approach
-└── results/                 <approach>_seed<k>_metrics.csv / _updates.csv
-```
-
-How they connect:
-
-```
-settings.yaml ──► simulator.ipynb ◄── %run ── approaches/<name>.ipynb ── run(...) ──► results/*.csv
-                                                                                         │
-                                                         compare.ipynb ◄── reads all ────┘
+TEST ENV/
+├── settings.yaml              shared conditions for ALL approaches: the file to edit (dataset, clients, devices, budget, seeds)
+├── settings_cifar10.yaml      preset: CIFAR-10, 100 clients, 20 training at once (the papers' common setting)
+├── simulator.ipynb            the shared engine; every approach runs it with  %run ../simulator.ipynb
+├── hierarchical_simulator.ipynb   adds groups of clients (tiers, coalitions): FedAT, FedCure
+├── extended_simulator.ipynb       adds a hook during a client's local training: FedASMU
+├── approaches/                one notebook per approach: open it and Run All
+│   ├── sync_fedavg.ipynb          synchronous FedAvg (baseline)
+│   ├── fedasync.ipynb             FedAsync: model mixing (Xie et al. 2019)
+│   ├── async_delta.ipynb          delta update without a buffer (the original notebooks 02 and 03)
+│   ├── buffered_fedavg.ipynb      naive buffered averaging (notebook 04)
+│   ├── fedbuff.ipynb              FedBuff as in the paper (Nguyen et al. 2022)
+│   ├── fedbuff_weighted.ipynb     FedBuff variant with normalised sample weights (notebook 05)
+│   ├── ca2fl.ipynb                CA2FL (Wang et al. 2024)
+│   ├── fadas.ipynb                FADAS (Wang et al. 2024)
+│   ├── fedat.ipynb                FedAT (Chai et al. 2021)
+│   ├── fedcure.ipynb              FedCure (Chen et al. 2025)
+│   └── fedasmu.ipynb              FedASMU (Liu et al. 2024)
+├── run_all.ipynb              runs every approach notebook under the chosen settings file
+├── compare.ipynb              reads the results of one settings file: tables (mean ± std over seeds), plots, cost
+├── tuning.ipynb               tunes the shared client settings for the baseline; writes them into settings.yaml
+├── tuning_approaches.ipynb    tries the same grid of server steps for every approach (validation score)
+├── paper_*_vs_fedbuff.ipynb   one paper's own setting, to check that paper's claim
+├── CLAUDE.md                  instructions an AI assistant follows to add a new approach
+└── results/                   settings.yaml -> results/ ; settings_<name>.yaml -> results/<name>/
 ```
 
 ## Use
-1. **One approach:** open `approaches/<name>.ipynb` and run all cells.
-2. **All approaches:** open `run_all.ipynb` and run it.
-3. **Compare:** open `compare.ipynb` and run it. Old and new results appear together.
+1. **Choose the experiment:** edit `settings.yaml`, or pick a preset with `SETTINGS_FILE` at the top of `run_all.ipynb` and `compare.ipynb`.
+2. **One approach:** open `approaches/<name>.ipynb` and run all cells.
+3. **All approaches:** open `run_all.ipynb` and run it.
+4. **Compare:** open `compare.ipynb` and run it.
 
-Select the `.venv` Python as the notebook kernel (VS Code: "Select Kernel" → `fl_lab/.venv`).
+Install the packages in `requirements.txt` into a `.venv` and select it as the notebook kernel.
 
-## Adding an approach
-Ask the AI, e.g. *"add FedAT with 3 tiers"*. It follows `CLAUDE.md`: it reads `settings.yaml` and
-the **Approach API** section of `simulator.ipynb`, creates `approaches/fedat.ipynb` in the same
-style, runs it, and refreshes `compare.ipynb`.
-
-By hand: duplicate the closest approach notebook, rename the class and `name`, and change `on_update`.
+## Time is in real seconds
+The clock is simulated, but its unit is real: how long one training batch takes is measured once on
+this machine (`results/calibration.json`), scaled by `device_slowdown` and each client's speed, and the
+network time is the model size divided by each client's link speed. The simulated time is what a
+deployment of those devices would take. See `simulator.ipynb`, section 3.
 
 ## Comparing fairly
-`compare.ipynb` only compares results made with the **current** `settings.yaml`, and lists any it
-skipped. Use 3+ seeds (`seeds: [42, 43, 44]` in settings.yaml); one seed can't separate approaches.
+* Every approach gets the same budget of simulated time (`max_time`) and the same client sampling (`concurrency`).
+* `compare.ipynb` only compares results made with the **current** contents of the settings file.
+* Use 3+ seeds and read the `±`: approaches whose ranges overlap are not separated by the experiment.
+* Run `tuning_approaches.ipynb` after changing the settings: the best server step differs per dataset.

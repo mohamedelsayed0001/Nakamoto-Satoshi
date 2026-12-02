@@ -1,0 +1,12 @@
+approach,seeds,updates,global_versions,sim_time_s,final_accuracy_pct,accuracy_range_pct,final_loss
+Synchronous wait-for-all,3,80,8,29.1,93.77 ± 1.29,92.95 to 95.25,0.201 ± 0.037
+FedAsync model mixing,3,249,249,30.0,94.82 ± 0.63,94.10 to 95.30,0.183 ± 0.024
+Async delta no buffer,3,249,249,30.0,95.02 ± 0.44,94.65 to 95.50,0.175 ± 0.021
+Async staleness unweighted K=5,3,249,49,30.0,94.67 ± 0.56,94.05 to 95.15,0.171 ± 0.005
+FedBuff K=5,3,249,49,30.0,94.93 ± 0.32,94.70 to 95.30,0.170 ± 0.020
+FedBuff normalised sample weights K=5,3,249,49,30.0,95.18 ± 0.20,95.00 to 95.40,0.175 ± 0.028
+CA2FL cached calibration K=5,3,249,49,30.0,95.07 ± 0.75,94.30 to 95.80,0.163 ± 0.033
+FADAS adaptive K=5,3,249,49,30.0,92.77 ± 1.27,91.30 to 93.55,0.283 ± 0.019
+FedAT asynchronous tiers T=3,3,198,59,30.0,93.18 ± 1.28,92.00 to 94.55,0.212 ± 0.042
+FedCure coalitions M=3,3,100,13,28.1,91.00 ± 2.28,89.35 to 93.60,0.321 ± 0.104
+FedASMU staleness-aware update,3,211,211,30.0,94.52 ± 0.97,93.45 to 95.35,0.189 ± 0.025

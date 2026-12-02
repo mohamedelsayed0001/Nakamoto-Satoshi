@@ -5,3 +5,7 @@ cache/
 *.pt
 *.npy
 kaggle_out/
+
+# CIFAR-10 is downloaded on first use (too large for git)
+data/cifar-10-batches-py/
+data/cifar-10-python.tar.gz
