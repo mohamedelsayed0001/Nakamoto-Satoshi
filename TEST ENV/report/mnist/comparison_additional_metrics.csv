@@ -1,0 +1,12 @@
+approach,worst10_clients_acc_pct,time_to_76pct,updates_to_76pct,time_to_90pct,updates_to_90pct,mean_staleness,max_staleness,participation_fairness
+Synchronous wait-for-all,92.29 ± 1.42,5.6 (3/3),13 (3/3),12.3 (3/3),30 (3/3),0.0,0,0.999
+FedAsync model mixing,93.57 ± 1.03,2.5 (3/3),16 (3/3),6.1 (3/3),44 (3/3),8.76,38,0.82
+Async delta no buffer,93.87 ± 0.78,3.1 (3/3),20 (3/3),6.1 (3/3),45 (3/3),8.76,38,0.82
+Async staleness unweighted K=5,93.23 ± 0.90,3.1 (3/3),20 (3/3),7.0 (3/3),53 (3/3),1.73,8,0.82
+FedBuff K=5,93.74 ± 0.50,3.1 (3/3),20 (3/3),6.7 (3/3),50 (3/3),1.73,8,0.82
+FedBuff normalised sample weights K=5,93.85 ± 0.51,3.1 (3/3),20 (3/3),5.9 (3/3),43 (3/3),1.73,8,0.82
+CA2FL cached calibration K=5,93.32 ± 2.15,2.8 (3/3),18 (3/3),6.5 (3/3),50 (3/3),1.73,8,0.82
+FADAS adaptive K=5,91.06 ± 2.29,5.4 (3/3),40 (3/3),12.7 (3/3),103 (3/3),1.73,8,0.82
+FedAT asynchronous tiers T=3,91.10 ± 2.56,5.9 (3/3),33 (3/3),13.8 (3/3),85 (3/3),1.57,9,0.809
+FedCure coalitions M=3,88.32 ± 3.81,7.1 (3/3),21 (3/3),17.5 (2/3),64 (2/3),0.33,2,0.902
+FedASMU staleness-aware update,92.99 ± 1.70,2.5 (3/3),14 (3/3),6.4 (3/3),41 (3/3),8.72,34,0.821

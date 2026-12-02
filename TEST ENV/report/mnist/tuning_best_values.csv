@@ -1,0 +1,9 @@
+approach,parameter,value,val_pct,gain_over_default
+async_delta,server_rate,0.6,95.7,0.6
+ca2fl,server_rate,0.5,95.84,0.0
+fadas,server_rate,0.001,94.3,1.41
+fedasmu,mu_alpha,3.0,94.85,0.0
+fedasync,alpha,0.6,95.1,0.0
+fedbuff,server_rate,1.5,95.6,0.51
+fedbuff_weighted,server_rate,1.5,95.53,0.55
+fedcure,mix,0.6,94.57,1.41
