@@ -139,6 +139,10 @@ def main(a):
 
     sigmas = [float(s) for s in a.sigmas.split(",")]
     print(f"\nattack: mode={a.mode} batch={a.batch} bins={a.n_bins} sigmas={sigmas}", flush=True)
+    import json
+    results = {"dataset": a.dataset, "mode": a.mode, "batch": a.batch, "n_bins": a.n_bins,
+               "local_epochs": a.local_epochs, "clip": a.clip, "by_sigma": {}}
+    grids = {}
     for sigma in sigmas:
         rec_psnrs, n_hit = [], 0
         for t in range(a.trials):
@@ -162,8 +166,36 @@ def main(a):
             # best-match each recovered image to a true image (recovery is unordered)
             for i in range(a.batch):
                 rec_psnrs.append(max(psnr(imgs[i], xb[j]) for j in range(a.batch)))
+            if t == 0:
+                grids[sigma] = (xb.cpu(), imgs.cpu())
+        results["by_sigma"][str(sigma)] = {"mean_psnr": float(np.mean(rec_psnrs)),
+                                            "distinct_bin_rate": n_hit / (a.trials * a.batch)}
         print(f"  sigma={sigma:<7} mean PSNR {np.mean(rec_psnrs):5.2f} dB  "
               f"distinct-bin rate {n_hit/(a.trials*a.batch):.2f}", flush=True)
+    if a.out_dir:
+        os.makedirs(a.out_dir, exist_ok=True)
+        with open(os.path.join(a.out_dir, f"scalemia_{a.dataset}_{a.mode}.json"), "w") as f:
+            json.dump(results, f, indent=2)
+        try:
+            import matplotlib
+            matplotlib.use("Agg")
+            import matplotlib.pyplot as plt
+            keys = sorted(grids)
+            n = min(a.batch, 8)
+            fig, axes = plt.subplots(1 + len(keys), n, figsize=(n * 1.2, (1 + len(keys)) * 1.3))
+            for i in range(n):
+                axes[0][i].imshow(grids[keys[0]][0][i].permute(1, 2, 0).numpy()); axes[0][i].axis("off")
+            axes[0][0].set_ylabel("true", rotation=0, ha="right")
+            for r, k in enumerate(keys, 1):
+                for i in range(n):
+                    axes[r][i].imshow(grids[k][1][i].permute(1, 2, 0).numpy().clip(0, 1)); axes[r][i].axis("off")
+                axes[r][0].set_title(f"σ={k}", loc="left", fontsize=8)
+            fig.suptitle(f"Scale-MIA (malicious server) vs our ViT-S — {a.dataset}, {a.mode}")
+            fig.tight_layout()
+            fig.savefig(os.path.join(a.out_dir, f"scalemia_{a.dataset}_{a.mode}.png"), dpi=110)
+            print("saved grid + json to", a.out_dir, flush=True)
+        except Exception as e:
+            print("grid save skipped:", e, flush=True)
 
 
 if __name__ == "__main__":
@@ -184,4 +216,5 @@ if __name__ == "__main__":
     p.add_argument("--dec_batch", type=int, default=64)
     p.add_argument("--dec_lr", type=float, default=1e-3)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--out_dir", default="")
     main(p.parse_args())
