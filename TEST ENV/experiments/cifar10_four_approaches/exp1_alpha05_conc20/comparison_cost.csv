@@ -1,0 +1,5 @@
+approach,server_ms_per_update,server_state_mb,server_state_models,download_mb,upload_mb,mb_per_update
+Synchronous wait-for-all,0.609,15.1,20.0,438.0,438.0,1.51
+FedAsync model mixing,3.197,0.76,1.0,1607.2,1592.0,1.52
+FedBuff K=5,1.507,3.78,5.0,1607.2,1592.0,1.52
+CA2FL cached calibration K=5,6.007,80.06,106.0,1607.2,1592.0,1.52

@@ -1,0 +1,6 @@
+run,final_acc_pct,best_acc_pct,mean_acc_2nd_half_pct,worst10_clients_acc_pct,final_test_loss,acc_jitter_2nd_half_pts,client_train_loss_last500,updates,mean_staleness
+FedBuff K=5 (original),63.45,63.45,59.96,43.25,1.146,2.09,0.239,7349,9.69
+"CA2FL K=5, server_rate 0.5 (original)",29.85,39.5,32.87,4.76,2.103,3.42,1.02,7349,9.69
+"CA2FL K=5, server_rate 0.5 (rerun)",35.8,38.9,30.95,12.58,1.857,4.01,1.068,7349,9.69
+"CA2FL K=5, server_rate 0.2",63.35,64.05,62.69,54.7,1.119,1.13,0.273,7349,9.69
+"CA2FL K=5, staleness-scaled deltas",65.65,65.65,62.75,52.85,1.012,1.15,0.245,7349,9.69

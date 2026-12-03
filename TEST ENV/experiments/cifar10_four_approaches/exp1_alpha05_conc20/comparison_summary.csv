@@ -1,0 +1,5 @@
+approach,seeds,updates,global_versions,sim_time_s,final_accuracy_pct,accuracy_range_pct,final_loss
+Synchronous wait-for-all,1,580,29,997.2,51.00,51.00 to 51.00,1.287
+FedAsync model mixing,1,2108,2108,1000.0,63.05,63.05 to 63.05,1.011
+FedBuff K=5,1,2108,421,1000.0,67.90,67.90 to 67.90,0.915
+CA2FL cached calibration K=5,1,2108,421,1000.0,66.95,66.95 to 66.95,1.065

@@ -1,0 +1,5 @@
+run,approach,final_acc,final_acc_std,worst10_acc,worst10_acc_std,time_to_target_s,seeds_reaching_target,updates,global_versions,mean_staleness,mb_per_update
+sync_fedavg,Sync FedAvg,31.75,0.0,3.877,0.0,,0,340.0,17.0,0.0,1.51
+fedasync,FedAsync,49.2,0.0,24.963,0.0,900.035,1,2198.0,2198.0,18.684,1.517
+fedbuff,FedBuff K=5,52.65,0.0,28.769,0.0,780.691,1,2198.0,439.0,3.733,1.517
+ca2fl,CA2FL K=5,57.6,0.0,42.671,0.0,521.215,1,2198.0,439.0,3.733,1.517
