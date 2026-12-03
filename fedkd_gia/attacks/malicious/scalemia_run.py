@@ -57,6 +57,8 @@ def build_encoder(num_classes, device):
 
 @torch.no_grad()
 def encode(enc, x):
+    if x.shape[-1] != 224:  # ViT patch-embed needs 224px; CIFAR (32px) is upsampled here
+        x = F.interpolate(x, 224, mode="bilinear", align_corners=False)
     return enc.forward_head(enc.forward_features(x), pre_logits=True)  # (B, 384) CLS
 
 
@@ -65,7 +67,7 @@ def train_decoder(enc, dec, images_iter, steps, lr, device):
     dec.train()
     for i, x in zip(range(steps), images_iter):
         x = x.to(device)
-        z = encode(enc, F.interpolate(x, 224, mode="bilinear", align_corners=False) if x.shape[-1] != 224 else x)
+        z = encode(enc, x)  # encode upsamples to 224 internally
         out = dec(z)
         out = F.interpolate(out, x.shape[-1], mode="bilinear", align_corners=False) if out.shape[-1] != x.shape[-1] else out
         loss = F.mse_loss(out, x)
@@ -122,7 +124,8 @@ def main(a):
     dec = Decoder(384, out_size).to(device)
 
     # Decoder training on public auxiliary images (disjoint pool).
-    pool = rng.permutation(len(labels))[: a.aux_size]
+    perm = rng.permutation(len(labels))
+    pool, victims = perm[: a.aux_size], perm[a.aux_size:]  # victims never seen by the decoder
 
     def batches():
         while True:
@@ -146,8 +149,10 @@ def main(a):
     for sigma in sigmas:
         rec_psnrs, n_hit = [], 0
         for t in range(a.trials):
-            labs = rng.choice(nc, size=a.batch, replace=False)
-            vidx = [int(rng.choice(np.where(labels == c)[0])) for c in labs]
+            # Pick `batch` distinct samples outside the aux pool (any classes). Scale-MIA needs
+            # distinct latent activations, not distinct labels; same-class samples are fine and the
+            # distinct-bin-rate metric already captures any activation collisions.
+            vidx = rng.choice(victims, size=a.batch, replace=False).tolist()
             xb = to_x(vidx)
             head = LeakageHead(384, nc, a.n_bins).craft(thr).to(device)
             y = torch.as_tensor(labels[vidx], device=device)
