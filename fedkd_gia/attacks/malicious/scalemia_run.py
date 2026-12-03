@@ -49,17 +49,24 @@ class Decoder(nn.Module):
 
 def build_encoder(num_classes, device):
     import timm
-    enc = timm.create_model("vit_small_patch16_224", pretrained=True, num_classes=num_classes).to(device).eval()
-    for p in enc.parameters():
-        p.requires_grad = False
+    # Backbone params stay trainable: the real FedKD client trains the whole student, so the uploaded
+    # update (and the DP clip+noise over it) covers backbone + head, not the head alone. Decoder training
+    # and threshold fitting call encode() under no_grad, so there is no graph/overhead there.
+    # num_classes=0 -> no built-in classifier: the crafted student is backbone + our LeakageHead, so
+    # timm's own head must not be part of the uploaded update. pre_logits CLS features are unaffected.
+    enc = timm.create_model("vit_small_patch16_224", pretrained=True, num_classes=0).to(device).eval()
     return enc
+
+
+def _features(enc, x):
+    if x.shape[-1] != 224:  # ViT patch-embed needs 224px; CIFAR (32px) is upsampled here
+        x = F.interpolate(x, 224, mode="bilinear", align_corners=False)
+    return enc.forward_head(enc.forward_features(x), pre_logits=True)  # (B, 384) CLS
 
 
 @torch.no_grad()
 def encode(enc, x):
-    if x.shape[-1] != 224:  # ViT patch-embed needs 224px; CIFAR (32px) is upsampled here
-        x = F.interpolate(x, 224, mode="bilinear", align_corners=False)
-    return enc.forward_head(enc.forward_features(x), pre_logits=True)  # (B, 384) CLS
+    return _features(enc, x)
 
 
 def train_decoder(enc, dec, images_iter, steps, lr, device):
@@ -78,26 +85,39 @@ def train_decoder(enc, dec, images_iter, steps, lr, device):
     return dec
 
 
-def leak_gradient(enc, head, x, y, mode, local_epochs, lr, device):
-    """Return the estimated fc1 weight/bias gradient the server reads, for one victim batch."""
-    z = encode(enc, x)
+def leak_update(enc, head, x, y, mode, local_epochs, lr, clip, sigma, generator):
+    """Estimate the fc1 weight/bias gradient the malicious server reads, AFTER the client applies DP.
+
+    Faithful to the real pipeline (fedkd.py): the client's whole student update (backbone + head) is one
+    flat vector, clipped to L2 <= clip and given N(0,(sigma*clip)^2) noise per coordinate; the server then
+    reads fc1 out of that privatized update. Clipping is scale-invariant for Scale-MIA recovery (ratios
+    cancel), so it is the noise *relative to fc1's share of the clip budget* that degrades reconstruction --
+    which is why privatizing the full ~22M-param update, not fc1 alone, is what makes sigma comparable to
+    the GradInversion sweep. Returns (gW, gB) as CPU tensors."""
+    from dp import clip_and_noise
+    params = list(enc.parameters()) + list(head.parameters())
+    iw = len(list(enc.parameters()))  # head order: fc1.weight, fc1.bias, fc2.*, fc3.*
     if mode == "fedsgd":
-        zl = z.clone().requires_grad_(True)
-        loss = F.cross_entropy(head(zl), y)
-        gW, gB = torch.autograd.grad(loss, [head.fc1.weight, head.fc1.bias])
-        return gW.detach(), gB.detach(), z
-    # fedkd/fedavg multi-step: the client trains the head locally; server estimates grad from the delta.
-    w0, b0 = head.fc1.weight.detach().clone(), head.fc1.bias.detach().clone()
-    opt = torch.optim.SGD(head.parameters(), lr=lr)
+        loss = F.cross_entropy(head(_features(enc, x)), y)
+        grads = torch.autograd.grad(loss, params, allow_unused=True)
+        upd = {j: (g.detach() if g is not None else torch.zeros_like(params[j])) for j, g in enumerate(grads)}
+        priv, _ = clip_and_noise(upd, clip, sigma, generator)
+        return priv[iw].cpu(), priv[iw + 1].cpu()
+    # fedkd/fedavg multi-step: client trains the whole student; server estimates grad from the delta.
+    before = [p.detach().clone() for p in params]
+    opt = torch.optim.SGD(params, lr=lr)
     head.train()
     for _ in range(local_epochs):
         opt.zero_grad()
-        F.cross_entropy(head(z), y).backward()
+        F.cross_entropy(head(_features(enc, x)), y).backward()
         opt.step()
     head.eval()
-    gW = -(head.fc1.weight.detach() - w0) / (local_epochs * lr)
-    gB = -(head.fc1.bias.detach() - b0) / (local_epochs * lr)
-    return gW, gB, z
+    delta = {j: (params[j].detach() - before[j]) for j in range(len(params))}
+    with torch.no_grad():  # restore the student so the next trial starts from the clean backbone
+        for p, b in zip(params, before):
+            p.copy_(b)
+    priv, _ = clip_and_noise(delta, clip, sigma, generator)
+    return (-priv[iw] / (local_epochs * lr)).cpu(), (-priv[iw + 1] / (local_epochs * lr)).cpu()
 
 
 def psnr(a, b):
@@ -107,7 +127,6 @@ def psnr(a, b):
 
 def main(a):
     from data import load_cache, num_classes, prepare_cache
-    from dp import clip_and_noise
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     prepare_cache(a.data_root, a.cache_dir)
     images, meta = load_cache(a.cache_dir)
@@ -156,14 +175,14 @@ def main(a):
             xb = to_x(vidx)
             head = LeakageHead(384, nc, a.n_bins).craft(thr).to(device)
             y = torch.as_tensor(labels[vidx], device=device)
-            gW, gB, ztrue = leak_gradient(enc, head, xb, y, a.mode, a.local_epochs, a.lr, device)
-            if sigma > 0:  # client-side defense on the released head gradient
-                g, _ = clip_and_noise({"w": gW.cpu(), "b": gB.cpu()}, a.clip, sigma,
-                                      torch.Generator().manual_seed(a.seed + t))
-                gW, gB = g["w"].to(device), g["b"].to(device)
+            ztrue = encode(enc, xb)  # clean CLS latents (for bin ranking; decoder was trained on these)
+            # DP (clip + optional noise) is applied inside leak_update over the WHOLE student update,
+            # matching the real client; clipping always runs (scale-invariant for recovery), noise only sigma>0.
+            gW, gB = leak_update(enc, head, xb, y, a.mode, a.local_epochs, a.lr, a.clip, sigma,
+                                 torch.Generator().manual_seed(a.seed + t))
             rank = np.array([a.n_bins - 1 - int((head.fc1(ztrue)[i] < 0).sum()) for i in range(a.batch)])
             n_hit += len(set(rank.tolist()))
-            zrec = recover_latents(gW.cpu(), gB.cpu(), rank, a.batch).to(device)
+            zrec = recover_latents(gW, gB, rank, a.batch).to(device)
             with torch.no_grad():
                 imgs = dec(zrec)
                 imgs = F.interpolate(imgs, out_size, mode="bilinear", align_corners=False) if imgs.shape[-1] != out_size else imgs

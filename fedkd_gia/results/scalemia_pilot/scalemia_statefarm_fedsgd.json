@@ -1,0 +1,26 @@
+{
+  "dataset": "statefarm",
+  "mode": "fedsgd",
+  "batch": 16,
+  "n_bins": 512,
+  "local_epochs": 5,
+  "clip": 4.0,
+  "by_sigma": {
+    "0.0": {
+      "mean_psnr": 20.611801732846722,
+      "distinct_bin_rate": 0.9875
+    },
+    "0.0001": {
+      "mean_psnr": 10.07653297517684,
+      "distinct_bin_rate": 0.99375
+    },
+    "0.001": {
+      "mean_psnr": 9.766402202534362,
+      "distinct_bin_rate": 0.9875
+    },
+    "0.01": {
+      "mean_psnr": 9.79464298891371,
+      "distinct_bin_rate": 1.0
+    }
+  }
+}
