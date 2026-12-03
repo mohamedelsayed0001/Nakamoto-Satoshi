@@ -1,0 +1,38 @@
+,ca2fl,ca2fl_client_cache,client / server ratio
+Final test accuracy (%),10.35,14.45,1.39614
+Best test accuracy (%),19.3,23.9,1.23834
+Final worst-10% client accuracy (%),0.11203,3.28368,29.3107
+Simulated time budget (s),600,600,1
+Client updates processed,15410,15569,1.01032
+Aggregations (global versions),3082,3113,1.01006
+Aggregations per simulated second,5.1367,5.18833,1.01005
+Updates processed per simulated second,25.6835,25.9483,1.01031
+"Server time per aggregation, mean (ms)",78.4747,2.10654,0.0268435
+"Server time per aggregation, p95 (ms)",97.901,2.71784,0.0277611
+"Server time per aggregation, max (ms)",119.983,5.73337,0.0477848
+"Server time per received update, mean (ms)",15.6963,0.520537,0.033163
+"Server compute, total (s)",241.88,8.10424,0.0335052
+Server busy share of the run (%),40.3136,1.35071,0.033505
+Max aggregations per second the server can sustain,12.7419,384.12,30.1463
+"Receive queue, peak length (updates)",9,2,0.222222
+"Queue wait per update, mean (s)",0.0161727,1.16575e-05,0.000720812
+"Queue wait per update, p95 (s)",0.0699725,0,0
+"Staleness, mean (versions)",19.7043,19.7151,1.00055
+"Staleness, p95 (versions)",43,43,1
+"Staleness, max (versions)",264,272,1.0303
+"Update age when applied, mean (s)",3.87483,3.83942,0.990862
+"Update age when applied, p95 (s)",8.47771,8.39253,0.989952
+Model size (MB),0.75524,0.75524,1
+"Server algorithm state, peak (MB)",382.151,1.51048,0.00395257
+"Server algorithm state, peak (models)",506,2,0.00395257
+"Server memory incl. receive queue, peak (MB)",382.907,1.51048,0.00394477
+"Client cache per client, max (MB)",0,0.75524,
+"Client caches, all clients (MB)",0,377.62,
+Clients holding a cache at the end,0,500,
+"Client upload preparation per update, mean (ms)",0.276933,0.532507,1.92288
+"Client local training per update, mean (ms)",16.2333,14.3326,0.88291
+Client overhead vs local training (%),1.70595,3.71536,2.17788
+Upload per update (MB),0.75524,0.75524,1
+Uploaded in total (MB),11638.2,11758.3,1.01032
+Total wall-clock run time of the simulation (s),575.542,318.593,0.553553
+Simulated time to process CA2FL's update count (s),599.996,594.323,0.990546

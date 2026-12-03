@@ -1,0 +1,54 @@
+# ============================================================================
+#  CA2FL STRESS TEST S3: extreme non-IID and half the population training at once: highest update rate per cached client
+#  CIFAR-10, 500 clients, 250 training at once, Dirichlet alpha 0.1, 600 simulated seconds, 1 seed.
+#  Compared: ca2fl (server-side cache) vs ca2fl_client_cache (client-side caches), both K=5, server_rate 0.5.
+#  Everything else is identical to the CIFAR-10 experiments in ../cifar10_four_approaches/.
+# ============================================================================
+
+# ---------- server work in the simulated clock (read by stress_mixins.py, ignored by the plain simulator) ----------
+server_time_scale: 1.0      # simulated seconds per real second of server work (1.0 = the server is this machine's CPU)
+
+# ---------- data ----------
+dataset: cifar10            # mnist | fashion_mnist | cifar10
+data_dir: ../data           # relative to this folder
+train_samples: 45000        # images shared out to clients (of 50,000)
+validation_samples: 5000    # held-out training images, used to score tuning
+test_samples: 2000          # of 10,000; touched only for the final report
+partition: dirichlet        # iid | dirichlet
+dirichlet_alpha: 0.1        # the papers use 0.1 and 0.3
+
+# ---------- clients / local training ----------
+num_clients: 500
+concurrency: 250             # clients training at once (M_c in the papers)
+local_epochs: 2             # as in CA2FL and FADAS
+batch_size: 50              # as in CA2FL and FADAS
+lr: 0.03
+momentum: 0.9
+model: cifar_cnn            # simple_nn (MLP) | cnn | cifar_cnn
+
+# ---------- devices (heterogeneity) ----------
+speeds: random              # relative training speed of each client (1.0 = the median client)
+random_spread: 0.8          # bigger = more heterogeneous (lognormal sigma)
+speed_jitter: 0.2           # random variation of a client's speed from one job to the next (0 = none)
+speed_batch_size: 50        # used only when seconds_per_batch is null
+
+# ---------- the clock: real seconds ----------
+seconds_per_batch: 0.035      # fixed: measured on the laptop CPU, so the simulation is identical on Colab or any machine
+device_slowdown: 10         # the median client is this many times slower than this machine (assumption: an edge device vs a laptop)
+bandwidth: random           # random = latency is model size / link speed | null = use the two latency lists below
+download_mbps: 20           # median download speed, megabits per second
+upload_mbps: 5              # median upload speed
+download_latency: random    # used only when bandwidth is null
+upload_latency: random      # used only when bandwidth is null
+time_quantum: auto          # length of a training slice; auto = the time of one batch on the median client
+
+# ---------- simulation budget ----------
+max_time: 600               # every approach gets the same simulated seconds
+max_updates: null           # or stop after this many client updates
+
+# ---------- runs ----------
+seeds: [1]                  # one seed per approach
+eval_every: 1               # (used only when eval_interval is null)
+eval_interval: 20           # evaluate every N simulated seconds
+shared_shuffle_rng: true
+device: auto                # auto | cpu | cuda
