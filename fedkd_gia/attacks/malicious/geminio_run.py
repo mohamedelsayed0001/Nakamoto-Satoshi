@@ -73,9 +73,11 @@ def _clip(device, name="openai/clip-vit-base-patch32"):
 
 @torch.no_grad()
 def clip_text(query, device):
+    # Use the text_model + text_projection directly: get_text_features() returns a ModelOutput (not a
+    # tensor) on newer transformers, so the explicit path is version-stable and matches the image path.
     m, p = _clip(device)
     ids = p(text=query, return_tensors="pt").input_ids.to(device)
-    t = m.get_text_features(input_ids=ids)
+    t = m.text_projection(m.text_model(input_ids=ids).pooler_output)
     return (t / t.norm(dim=-1, keepdim=True)).detach()
 
 
@@ -86,7 +88,7 @@ def clip_images(x, device):
     mean = torch.tensor([0.4815, 0.4578, 0.4082], device=device).view(1, 3, 1, 1)
     std = torch.tensor([0.2686, 0.2613, 0.2758], device=device).view(1, 3, 1, 1)
     xr = F.interpolate(x, 224, mode="bilinear", align_corners=False) if x.shape[-1] != 224 else x
-    e = m.get_image_features(pixel_values=(xr - mean) / std)
+    e = m.visual_projection(m.vision_model(pixel_values=(xr - mean) / std).pooler_output)
     return (e / e.norm(dim=-1, keepdim=True)).detach()
 
 

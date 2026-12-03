@@ -26,6 +26,16 @@ def sh(cmd):
 sh("nvidia-smi")
 sh("pip install -q 'timm>=1.0.9' 'transformers>=4.38' scipy")
 
+# Fast CLIP self-check BEFORE the heavy cache build, so a CLIP API break fails in ~10 min, not ~25.
+sys.path.insert(0, os.path.join(REPO, "attacks", "malicious"))
+import torch  # noqa: E402
+from geminio_run import clip_text, clip_images  # noqa: E402
+_dev = "cuda" if torch.cuda.is_available() else "cpu"
+_t = clip_text("a vehicle", _dev)
+_i = clip_images(torch.rand(2, 3, 32, 32).to(_dev), _dev)
+print(f"CLIP self-check ok: text {tuple(_t.shape)} image {tuple(_i.shape)} "
+      f"sim {(_i @ _t.t()).flatten().tolist()}", flush=True)
+
 if DATASET == "cifar100":
     data_root, clip, query = "/tmp/cifar100", 2.0, "a vehicle"
 else:
