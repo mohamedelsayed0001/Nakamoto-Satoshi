@@ -7,21 +7,33 @@ Everything stays in this folder:
 A job whose CSV already exists with the same settings is skipped, so restarting continues where it stopped
 and never redoes finished work. When every job of an experiment is done, make_report.py builds its report.
 
+An approach is a notebook name, optionally with parameters: "fedasync:rho=0.005" runs
+FedAsync(rho=0.005), saved as fedasync_rho=0.005 (the run name the simulator gives a variant).
+
 Usage (from this folder):
     python run_experiments.py exp1_alpha05_conc20 exp2_alpha01_conc20 --parallel 4
+    python run_experiments.py exp1_alpha05_conc20 --approaches ca2fl_client_cache fedasync:rho=0.005
 """
 import argparse, multiprocessing as mp, os, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).absolute().parent                                   # this experiment folder
 ROOT = next(p for p in HERE.parents if (p / "settings.yaml").exists())   # the project (simulator, approaches)
-APPROACHES = ["sync_fedavg", "fedasync", "fedbuff", "ca2fl"]
+APPROACHES = ["sync_fedavg", "fedasync:rho=0.005", "fedbuff", "ca2fl", "ca2fl_client_cache"]
 
 # GPU fix: simulator.ipynb up to commit 697a988 kept the server model on the GPU while client updates are on
 # the CPU, so async approaches failed on CUDA. Applied here when an older simulator.ipynb is loaded (e.g. on Colab).
 # On CPU the result is identical.
 GPU_FIX = ("self.model = copy.deepcopy(net.state_dict())",
            "self.model = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}")
+
+
+def make_approach(sim, spec):
+    """'fedasync:rho=0.005,alpha=0.6' -> FedAsync(rho=0.005, alpha=0.6). Values are read as YAML (numbers, booleans)."""
+    import yaml
+    name, _, params = spec.partition(":")
+    kwargs = {k: yaml.safe_load(v) for k, v in (p.split("=", 1) for p in params.split(",") if p)}
+    return sim["load_approach"](name)(**kwargs)
 
 
 def settings_path(exp):
@@ -46,7 +58,7 @@ def load_simulator(threads=None):
 
 def job_done(sim, exp, approach, seed):
     import pandas as pd
-    f = raw_dir(exp) / f"{approach}_seed{seed}_metrics.csv"
+    f = raw_dir(exp) / f"{make_approach(sim, approach).run_name()}_seed{seed}_metrics.csv"
     if not f.exists():
         return False
     m = pd.read_csv(f)                              # run() writes the CSVs only once a job has finished
@@ -55,14 +67,14 @@ def job_done(sim, exp, approach, seed):
 
 def worker(args):
     exp, approach, seed, threads = args
-    log = HERE / exp / "logs" / f"{approach}_seed{seed}.log"
+    log = HERE / exp / "logs" / f"{approach.replace(':', '_').replace(',', '_')}_seed{seed}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     with open(log, "w") as out:
         sys.stdout = sys.stderr = out
         try:
             sim = load_simulator(threads)
-            sim["run"](sim["load_approach"](approach)(), seeds=[seed], settings_file=settings_path(exp),
+            sim["run"](make_approach(sim, approach), seeds=[seed], settings_file=settings_path(exp),
                        results_dir=raw_dir(exp))
             status = "ok"
         except Exception as e:

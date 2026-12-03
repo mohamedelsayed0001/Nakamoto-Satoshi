@@ -1,6 +1,0 @@
-approach,worst10_clients_acc_pct,time_to_51pct,updates_to_51pct,time_to_60pct,updates_to_60pct,mean_staleness,max_staleness,participation_fairness
-Synchronous wait-for-all,6.34,never,never,never,never,0.0,0,0.918
-FedAsync model mixing,32.66,580.2 (1/1),4267 (1/1),920.2 (1/1),6753 (1/1),48.48,1210,0.854
-FedBuff K=5,43.25,320.4 (1/1),2355 (1/1),540.4 (1/1),3980 (1/1),9.69,242,0.854
-CA2FL cached calibration K=5,4.76,never,never,never,never,9.69,242,0.854
-CA2FL client-side cache K=5,13.85,never,never,never,never,9.69,242,0.854

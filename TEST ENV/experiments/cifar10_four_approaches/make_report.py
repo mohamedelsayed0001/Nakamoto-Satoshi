@@ -10,7 +10,7 @@ Writes into <experiment>/:
   settings.yaml                 the exact settings file used
   README.md                     what was run and the headline table
 """
-import shutil, subprocess, sys
+import re, shutil, subprocess, sys
 from pathlib import Path
 
 import matplotlib
@@ -24,9 +24,14 @@ from nbclient import NotebookClient
 
 HERE = Path(__file__).absolute().parent                                   # this experiment folder
 ROOT = next(p for p in HERE.parents if (p / "settings.yaml").exists())   # the project (simulator, compare.ipynb)
-ORDER = ["sync_fedavg", "fedasync", "fedbuff", "ca2fl"]
-SHORT = {"sync_fedavg": "Sync FedAvg", "fedasync": "FedAsync", "fedbuff": "FedBuff K=5", "ca2fl": "CA2FL K=5"}
-COLORS = {"sync_fedavg": "#1f77b4", "fedasync": "#ff7f0e", "fedbuff": "#2ca02c", "ca2fl": "#d62728"}
+# FedAsync runs as in its paper (Xie et al., Algorithm 1, CIFAR-10 setting): alpha 0.6, polynomial staleness function
+# with a = 0.5, local regulariser rho = 0.005. The earlier "fedasync" runs (no regulariser) stay in raw/ but are
+# left out of the reports.
+ORDER = ["sync_fedavg", "fedasync_rho=0.005", "fedbuff", "ca2fl", "ca2fl_client_cache"]
+SHORT = {"sync_fedavg": "Sync FedAvg", "fedasync_rho=0.005": "FedAsync", "fedbuff": "FedBuff K=5",
+         "ca2fl": "CA2FL K=5", "ca2fl_client_cache": "CA2FL client K=5"}
+COLORS = {"sync_fedavg": "#1f77b4", "fedasync_rho=0.005": "#ff7f0e", "fedbuff": "#2ca02c", "ca2fl": "#d62728",
+          "ca2fl_client_cache": "#9467bd"}
 
 
 def run_compare(exp, out):
@@ -35,7 +40,9 @@ def run_compare(exp, out):
     nb = nbformat.read(ROOT / "compare.ipynb", as_version=4)
     nb.cells[2].source = (nb.cells[2].source
                           .replace('SETTINGS_FILE = "settings.yaml"', f"SETTINGS_FILE = {str(HERE / f'settings_{exp}.yaml')!r}")
-                          .replace("RUNS = None ", f"RUNS = {ORDER!r}"))
+                          .replace("RUNS = None ", f"RUNS = {ORDER!r}")
+                          )
+    nb.cells[2].source = re.sub(r"^ORDER = .*$", f"ORDER = {ORDER!r}", nb.cells[2].source, flags=re.M)   # legend order
     nb.cells[4].source = nb.cells[4].source.replace("OUT = results_folder()", f"OUT = Path({str(raw)!r})")
     NotebookClient(nb, timeout=None, resources={"metadata": {"path": str(ROOT)}}).execute(stderr=subprocess.DEVNULL)
     nbformat.write(nb, out / "compare.ipynb")
@@ -75,7 +82,7 @@ def key_metrics(exp, out, S):
 
     def bars(a, col, title, ylabel, err=None, fmt="{:.1f}"):
         b = a.bar(x, k[col].fillna(0), yerr=None if err is None else k[err], color=c, capsize=4)
-        a.set_xticks(x, names, fontsize=9)
+        a.set_xticks(x, names, fontsize=8, rotation=15)
         a.set(title=title, ylabel=ylabel)
         a.grid(alpha=.3, axis="y")
         for bar, v in zip(b, k[col]):
@@ -103,7 +110,7 @@ def key_metrics(exp, out, S):
                  f"{S['concurrency']} concurrent, {len(S['seeds'])} seeds", fontsize=13)
     fig.tight_layout()
     fig.savefig(out / "key_metrics.png", dpi=150, bbox_inches="tight")
-    return k, target
+    return k, target, runs
 
 
 def main(exp):
@@ -111,7 +118,7 @@ def main(exp):
     S = yaml.safe_load((HERE / f"settings_{exp}.yaml").read_text())
     shutil.copy2(HERE / f"settings_{exp}.yaml", out / "settings.yaml")
     run_compare(exp, out)
-    k, target = key_metrics(exp, out, S)
+    k, target, runs = key_metrics(exp, out, S)
 
     def pm(mean, std):
         return mean.map("{:.2f}".format) + ((" ± " + std.map("{:.2f}".format)) if len(S["seeds"]) > 1 else "")
@@ -128,8 +135,10 @@ def main(exp):
     (out / "README.md").write_text(f"""# {exp}
 
 CIFAR-10, {S['num_clients']} clients, {S['concurrency']} training at once, Dirichlet alpha = {S['dirichlet_alpha']},
-{S['max_time']} simulated seconds, seeds {S['seeds']}. Approaches: sync FedAvg, FedAsync, FedBuff (K=5), CA2FL (K=5).
+{S['max_time']} simulated seconds, seeds {S['seeds']}. Approaches: {', '.join(SHORT[r] for r in runs)}.
 All other settings are in `settings.yaml` (a copy of `settings_{exp}.yaml`).
+FedAsync follows its paper (Xie et al., Algorithm 1, CIFAR-10 setting: mixing weight 0.6, polynomial staleness function a = 0.5, local regulariser rho = 0.005, `fedasync:rho=0.005`); CA2FL client is CA2FL with the
+cache kept by each client (`../ca2fl_client_cache/`).
 
 ![key metrics](key_metrics.png)
 

@@ -1,5 +1,6 @@
 run,approach,final_acc,final_acc_std,worst10_acc,worst10_acc_std,time_to_target_s,seeds_reaching_target,updates,global_versions,mean_staleness,mb_per_update
 sync_fedavg,Sync FedAvg,51.0,0.0,35.153,0.0,,0,580.0,29.0,0.0,1.51
-fedasync,FedAsync,63.05,0.0,54.05,0.0,640.004,1,2108.0,2108.0,18.861,1.518
+fedasync_rho=0.005,FedAsync,63.9,0.0,55.159,0.0,640.004,1,2108.0,2108.0,18.861,1.518
 fedbuff,FedBuff K=5,67.9,0.0,60.994,0.0,542.061,1,2108.0,421.0,3.768,1.518
 ca2fl,CA2FL K=5,66.95,0.0,60.304,0.0,420.931,1,2108.0,421.0,3.768,1.518
+ca2fl_client_cache,CA2FL client K=5,65.95,0.0,59.986,0.0,420.931,1,2108.0,421.0,3.768,1.518
