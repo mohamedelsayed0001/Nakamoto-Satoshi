@@ -1,0 +1,10 @@
+[   571.4s] Computing user update on user 1 in model mode: eval.
+[   576.1s] |seed: 0 | It: 1 | Rec. loss: 200.8877 |  Task loss: 4.6243 | T: 0.46s
+[  1059.4s] |seed: 0 | It: 4001 | Rec. loss: 100.2555 |  Task loss: 4.6056 | T: 483.31s
+[  1686.1s] |seed: 0 | It: 8001 | Rec. loss: 100.1690 |  Task loss: 4.6115 | T: 626.70s
+[  2311.3s] |seed: 0 | It: 12001 | Rec. loss: 100.2051 |  Task loss: 4.6190 | T: 625.21s
+[  2936.6s] |seed: 0 | It: 16001 | Rec. loss: 100.1683 |  Task loss: 4.5988 | T: 625.35s
+[  3562.4s] |seed: 0 | It: 20001 | Rec. loss: 100.1422 |  Task loss: 4.6136 | T: 625.77s
+[  4187.2s] |seed: 0 | It: 24000 | Rec. loss: 100.1184 |  Task loss: 4.6082 | T: 624.81s
+[  4187.3s] Optimal candidate solution with rec. loss 0.1350 selected.
+[  4187.3s] RESULT sigma=0.0 clip=0.0 iters=24000 batch=4 mean_psnr=11.90
