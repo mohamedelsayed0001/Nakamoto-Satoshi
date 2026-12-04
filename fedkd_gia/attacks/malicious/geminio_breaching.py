@@ -56,7 +56,7 @@ task: classification
 path: "/tmp/cifar100data"
 size: 50000
 classes: 100
-shape: [3, 32, 32]
+shape: [3, 224, 224]
 normalize: True
 mean: [0.5071, 0.4866, 0.4409]
 std: [0.2673, 0.2564, 0.2762]
@@ -117,20 +117,36 @@ def save_grid(true_x, rec_x, path, title):
     fig.tight_layout(); fig.savefig(path, dpi=110); plt.close(fig)
 
 
+def make_private_samples(batch, out_dir):
+    """Write `batch` CIFAR-100 images as {index}-{class}.png for CustomData (which resizes to 224)."""
+    import torchvision
+    os.makedirs(out_dir, exist_ok=True)
+    ds = torchvision.datasets.CIFAR100("/tmp/cifar100data", train=False, download=True)
+    for i in range(batch):
+        img, label = ds[i]
+        img.save(os.path.join(out_dir, f"{i + 1}-{label}.png"))
+
+
 def main(a):
     import breaching
+    from core.dataset import CustomData
     write_cfgs(a.batch)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    # HFGradInv defaults mirror main_breaching-imagenet.py; callback small so iteration timing is visible.
     overrides = [
         "case=geminio_vits_cifar100", "attack=hfgradinv",
-        f"attack.optim.max_iterations={a.iters}",
+        f"attack.optim.max_iterations={a.iters}", f"attack.optim.callback={max(a.iters // 6, 1)}",
         f"case.user.num_data_points={a.batch}", f"case.data.batch_size={a.batch}",
-        "case.user.provide_labels=True",
+        "case.data.partition=none", "case.user.provide_labels=True",
         f"case.user.local_diff_privacy.gradient_noise={a.sigma}",
         f"case.user.local_diff_privacy.per_example_clipping={a.clip}",
         "case.user.local_diff_privacy.distribution=gaussian",
     ]
     cfg = breaching.get_config(overrides=overrides)
+    cfg.attack.optim.signed = "soft"
+    cfg.attack.optim.step_size_decay = "cosine-decay"
+    cfg.attack.optim.warmup = min(50, a.iters // 10)
+    cfg.attack.init = "patterned-4-randn"
     setup = dict(device=device, dtype=torch.float)
 
     model = ViTSStudent(num_classes=100)
@@ -138,16 +154,16 @@ def main(a):
     attacker = breaching.attacks.prepare_attack(server.model, torch.nn.CrossEntropyLoss(), cfg.attack, setup)
     breaching.utils.overview(server, user, attacker)
 
-    server_payload = server.distribute_payload()
-    shared_data, true_user_data = user.compute_local_updates(server_payload)
-    rec_user_data, stats = attacker.reconstruct([server_payload], [shared_data], {}, dryrun=cfg.dryrun)
+    priv = "/tmp/private_samples/"
+    make_private_samples(a.batch, priv)
+    cus = CustomData(data_dir=priv, dataset_name="GeminioCIFAR100", number_data_points=a.batch)
 
-    tx = true_user_data["data"].detach().cpu()
-    rx = rec_user_data["data"].detach().cpu()
-    # de-normalize for display + PSNR (breaching stores normalized tensors)
-    mean = torch.tensor([0.5071, 0.4866, 0.4409]).view(1, 3, 1, 1)
-    std = torch.tensor([0.2673, 0.2564, 0.2762]).view(1, 3, 1, 1)
-    tx, rx = (tx * std + mean).clamp(0, 1), (rx * std + mean).clamp(0, 1)
+    server_payload = server.distribute_payload()
+    shared_data, true_user_data = user.compute_local_updates(server_payload, custom_data=cus.process_data())
+    rec_user_data, stats = attacker.reconstruct([server_payload], [shared_data], {}, dryrun=cfg.dryrun, custom=cus)
+
+    tx = (true_user_data["data"].detach().cpu() * cus.std + cus.mean).clamp(0, 1)
+    rx = (rec_user_data["data"].detach().cpu() * cus.std + cus.mean).clamp(0, 1)
     best = [max(psnr(rx[i], tx[j]) for j in range(tx.shape[0])) for i in range(rx.shape[0])]
     print(f"RESULT sigma={a.sigma} clip={a.clip} iters={a.iters} batch={a.batch} "
           f"mean_psnr={np.mean(best):.2f}", flush=True)
