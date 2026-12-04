@@ -128,6 +128,8 @@ def make_private_samples(batch, out_dir):
 
 
 def main(a):
+    import logging
+    logging.basicConfig(level=logging.INFO, handlers=[logging.StreamHandler(sys.stdout)], format="%(message)s")
     import breaching
     from core.dataset import CustomData
     write_cfgs(a.batch)
