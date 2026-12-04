@@ -50,7 +50,7 @@ class ViTSStudent(nn.Module):
         return self.clf(self.extractor(x))
 
 
-CIFAR100_CFG = """name: GeminioCIFAR100
+CIFAR100_CFG = """name: CIFAR100
 modality: vision
 task: classification
 path: "/tmp/cifar100data"
