@@ -1,8 +1,8 @@
-"""Kaggle entry: Geminio via the real HFGradInv/breaching framework vs our ViT-S.
+"""Kaggle entry: Geminio (CLIP-crafted head) or its random-head baseline via the real breaching/HFGradInv.
 
-Clones HKU-TASR/Geminio (provides the breaching framework), installs hydra/kornia, and runs
-attacks/malicious/geminio_breaching.py. Env GEMINIO_* tune the smoke vs real run:
-  GEMINIO_BATCH (2), GEMINIO_ITERS (300), GEMINIO_SIGMA (0), GEMINIO_CLIP (0).
+Clones HKU-TASR/Geminio (provides breaching), runs attacks/malicious/geminio_breaching.py. Env:
+  GEMINIO_QUERY  ("" = baseline, random head; e.g. "Any human faces?" = Geminio)
+  GEMINIO_BATCH (16), GEMINIO_ITERS (24000), GEMINIO_SIGMA (0), GEMINIO_CLIP (0)
 Output: /kaggle/working/mal/geminio_breaching/cifar100/.
 """
 import os
@@ -24,11 +24,12 @@ os.environ["GEMINIO_DIR"] = "/tmp/geminio"
 
 out = "/kaggle/working/mal/geminio_breaching/cifar100"
 os.chdir(REPO)
-args = [sys.executable, "attacks/malicious/geminio_breaching.py", "--dataset", "cifar100",
-        "--batch", os.environ.get("GEMINIO_BATCH", "2"),
-        "--iters", os.environ.get("GEMINIO_ITERS", "300"),
+args = [sys.executable, "attacks/malicious/geminio_breaching.py",
+        "--query", os.environ.get("GEMINIO_QUERY", ""),
+        "--batch", os.environ.get("GEMINIO_BATCH", "16"),
+        "--iters", os.environ.get("GEMINIO_ITERS", "24000"),
         "--sigma", os.environ.get("GEMINIO_SIGMA", "0"),
         "--clip", os.environ.get("GEMINIO_CLIP", "0"),
         "--out_dir", out]
-print("\n==== Geminio/HFGradInv smoke ====", flush=True)
+print("\n==== Geminio/HFGradInv:", "query=" + repr(os.environ.get("GEMINIO_QUERY", "")), "====", flush=True)
 subprocess.run(args, check=True)
