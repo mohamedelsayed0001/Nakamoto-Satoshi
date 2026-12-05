@@ -1,0 +1,16 @@
+[     81s] victim batch: target='boy' (test idx 3707), within-batch CLIP p=0.955
+[    903s]   craft epoch 0 loss 0.05225
+[    909s]   craft epoch 1 loss 0.05083
+[    914s]   craft epoch 2 loss 0.05036
+[    920s]   craft epoch 3 loss 0.05019
+[    926s]   craft epoch 4 loss 0.04956
+[    927s] MECHANISM [geminio] target loss share=0.960 (uniform=0.062) cos(batch grad, target grad)=0.999
+[    929s] |seed: 0 | It: 1 | Rec. loss: 200.9083 |  Task loss: 13.8237 | T: 0.46s
+[   2558s] |seed: 0 | It: 4001 | Rec. loss: 100.1942 |  Task loss: 50.0478 | T: 1629.28s
+[   4557s] |seed: 0 | It: 8001 | Rec. loss: 100.3239 |  Task loss: 168.2669 | T: 1998.97s
+[   6558s] |seed: 0 | It: 12001 | Rec. loss: 100.1419 |  Task loss: 211.7403 | T: 2000.66s
+[   8559s] |seed: 0 | It: 16001 | Rec. loss: 100.1604 |  Task loss: 213.0647 | T: 2001.70s
+[  10563s] |seed: 0 | It: 20001 | Rec. loss: 100.0930 |  Task loss: 212.5820 | T: 2003.36s
+[  12567s] |seed: 0 | It: 24000 | Rec. loss: 100.0805 |  Task loss: 218.1657 | T: 2004.05s
+[  12567s] Optimal candidate solution with rec. loss 0.2138 selected.
+[  12567s] RESULT mode=geminio query='Any human faces?' target=boy sigma=0.0 clip=0.0 iters=24000 batch=16 target_psnr=9.43 mean_psnr=13.66

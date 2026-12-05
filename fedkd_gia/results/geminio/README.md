@@ -1,6 +1,27 @@
 # Geminio (VLM-targeted malicious-server GIA) vs our FedKD ViT-S student
 
-**Status: the real Geminio run (CLIP-crafted head) is in progress. No conclusion about Geminio yet.**
+**Status: Geminio arm done; random-head baseline arm on the same batch still running.**
+
+## Geminio result (CIFAR-100, B=16, no defense, 24k HFGradInv iterations)
+
+`geminio_cifar100_b16_s0.0.{json,png}`, `..._trajectory.txt`. Target = a "boy" test image
+(CLIP within-batch match p = 0.955 for "Any human faces?").
+
+| | value |
+|---|---|
+| target share of batch loss (uniform = 0.0625) | **0.960** |
+| cos(full-batch gradient, target-only gradient) | **0.999** |
+| target PSNR (headline) | **9.43 dB** (noise) |
+| mean best-match PSNR over the batch | 13.66 dB |
+
+**Targeting works, inversion does not.** The crafted head does exactly what Geminio claims: the
+shared update is essentially the target's gradient alone (cos 0.999), i.e. the 16-image batch is
+reduced to a single-image problem. HFGradInv still cannot invert that single-image gradient through
+our ViT-S: the objective drops 200 -> ~100 by iter 4k and then stays flat to 24k, and all
+reconstructions are noise (one slot shows faint blotches in the target's colours, which PSNR does not
+register). So on our student the bottleneck is inverting the ViT, not separating the batch.
+Mean PSNR is higher than target PSNR because noise images match the flat, low-texture batch images
+(sky, sunset) better than the target. Runtime ~3.5 h on a T4 (~0.5 s/iter at B=16, eager attention).
 
 Geminio (ICCV 2025) is a malicious-server attack in two steps:
 1. **Craft**: the server trains the classifier head so that, in any batch, samples matching a
