@@ -47,6 +47,38 @@ class Decoder(nn.Module):
         return self.net(x)  # 4 * 2^(len-1) == out_size
 
 
+class DeepDecoder(nn.Module):
+    """Stronger decoder in the style of Scale-MIA's Resnetdecoder: two conv-transpose blocks per
+    upsampling step with BatchNorm. Same latent->image contract as Decoder (CLS d -> 3 x out x out)."""
+
+    def __init__(self, d, out_size):
+        super().__init__()
+        self.base = 4
+        chans = {32: [256, 128, 64, 32], 224: [512, 256, 128, 64, 32, 16, 8]}[out_size]
+        self.c0 = chans[0]
+        self.proj = nn.Linear(d, chans[0] * self.base * self.base)
+        blocks = []
+        for i in range(len(chans) - 1):
+            ci, co = chans[i], chans[i + 1]
+            blocks += [
+                nn.ConvTranspose2d(ci, ci, 3, padding=1), nn.ReLU(inplace=True),      # refine at this res
+                nn.Upsample(scale_factor=2, mode="nearest"),
+                nn.ConvTranspose2d(ci, co, 3, padding=1), nn.ReLU(inplace=True),
+                nn.ConvTranspose2d(co, co, 3, padding=1), nn.ReLU(inplace=True),
+                nn.BatchNorm2d(co),
+            ]
+        blocks += [nn.Conv2d(chans[-1], 3, 3, padding=1)]
+        self.net = nn.Sequential(*blocks)
+
+    def forward(self, z):
+        x = self.proj(z).view(-1, self.c0, self.base, self.base)
+        return self.net(x)
+
+
+def make_decoder(kind, d, out_size):
+    return (DeepDecoder if kind == "deep" else Decoder)(d, out_size)
+
+
 def build_encoder(num_classes, device):
     import timm
     # Backbone params stay trainable: the real FedKD client trains the whole student, so the uploaded
@@ -81,6 +113,36 @@ def train_decoder(enc, dec, images_iter, steps, lr, device):
         opt.zero_grad(); loss.backward(); opt.step()
         if i % max(steps // 10, 1) == 0:
             print(f"  decoder step {i}/{steps} mse {loss.item():.4f}", flush=True)
+    dec.eval()
+    return dec
+
+
+def train_decoder_epochs(enc, dec, to_x, pool, epochs, batch, lr, device):
+    """Encode the aux pool once (frozen ViT-S), then train the decoder for `epochs` passes on the cached
+    (latent, image) pairs. Caching makes many-epoch training cheap, so we can match Scale-MIA's ~350-epoch
+    budget instead of the few-thousand-step budget of train_decoder."""
+    lat, imgs = [], []
+    for s in range(0, len(pool), 256):
+        xb = to_x(pool[s:s + 256])
+        lat.append(encode(enc, xb).cpu()); imgs.append(xb.cpu())
+    lat = torch.cat(lat); imgs = torch.cat(imgs)
+    print(f"  cached {len(pool)} latents {tuple(lat.shape)} for {epochs}-epoch decoder training", flush=True)
+    opt = torch.optim.Adam(dec.parameters(), lr=lr, weight_decay=1e-5)
+    g = torch.Generator().manual_seed(0)
+    dec.train()
+    for ep in range(epochs):
+        order = torch.randperm(len(pool), generator=g)
+        tot = 0.0
+        for s in range(0, len(pool) - batch + 1, batch):
+            sel = order[s:s + batch]
+            z, x = lat[sel].to(device), imgs[sel].to(device)
+            out = dec(z)
+            out = F.interpolate(out, x.shape[-1], mode="bilinear", align_corners=False) if out.shape[-1] != x.shape[-1] else out
+            loss = F.mse_loss(out, x)
+            opt.zero_grad(); loss.backward(); opt.step()
+            tot += loss.item()
+        if ep % max(epochs // 10, 1) == 0 or ep == epochs - 1:
+            print(f"  decoder epoch {ep}/{epochs} mse {tot / max(1, len(pool) // batch):.4f}", flush=True)
     dec.eval()
     return dec
 
@@ -140,18 +202,25 @@ def main(a):
         return x.to(device)
 
     enc = build_encoder(nc, device)
-    dec = Decoder(384, out_size).to(device)
+    dec = make_decoder(a.decoder, 384, out_size).to(device)
+    nparam = sum(p.numel() for p in dec.parameters())
 
     # Decoder training on public auxiliary images (disjoint pool).
     perm = rng.permutation(len(labels))
     pool, victims = perm[: a.aux_size], perm[a.aux_size:]  # victims never seen by the decoder
 
-    def batches():
-        while True:
-            sel = rng.choice(pool, a.dec_batch, replace=False)
-            yield to_x(sel)
-    print(f"training decoder: {a.dec_steps} steps on {len(pool)} aux images ({a.dataset}, {out_size}px)", flush=True)
-    train_decoder(enc, dec, batches(), a.dec_steps, a.dec_lr, device)
+    if a.dec_epochs > 0:
+        print(f"training {a.decoder} decoder ({nparam/1e6:.2f}M params): {a.dec_epochs} epochs on "
+              f"{len(pool)} aux images ({a.dataset}, {out_size}px)", flush=True)
+        train_decoder_epochs(enc, dec, to_x, pool, a.dec_epochs, a.dec_batch, a.dec_lr, device)
+    else:
+        def batches():
+            while True:
+                sel = rng.choice(pool, a.dec_batch, replace=False)
+                yield to_x(sel)
+        print(f"training {a.decoder} decoder ({nparam/1e6:.2f}M params): {a.dec_steps} steps on "
+              f"{len(pool)} aux images ({a.dataset}, {out_size}px)", flush=True)
+        train_decoder(enc, dec, batches(), a.dec_steps, a.dec_lr, device)
 
     # Thresholds from the aux pool's activation distribution.
     zs = []
@@ -163,7 +232,9 @@ def main(a):
     print(f"\nattack: mode={a.mode} batch={a.batch} bins={a.n_bins} sigmas={sigmas}", flush=True)
     import json
     results = {"dataset": a.dataset, "mode": a.mode, "batch": a.batch, "n_bins": a.n_bins,
-               "local_epochs": a.local_epochs, "clip": a.clip, "by_sigma": {}}
+               "local_epochs": a.local_epochs, "clip": a.clip,
+               "decoder": a.decoder, "dec_epochs": a.dec_epochs, "dec_steps": a.dec_steps,
+               "aux_size": a.aux_size, "decoder_params_m": round(nparam / 1e6, 3), "by_sigma": {}}
     grids = {}
     for sigma in sigmas:
         rec_psnrs, n_hit = [], 0
@@ -237,6 +308,8 @@ if __name__ == "__main__":
     p.add_argument("--clip", type=float, default=4.0)
     p.add_argument("--aux_size", type=int, default=10000)
     p.add_argument("--dec_steps", type=int, default=2000)
+    p.add_argument("--dec_epochs", type=int, default=0, help=">0: train the decoder for this many epochs over the aux pool (cached latents) instead of dec_steps")
+    p.add_argument("--decoder", choices=["small", "deep"], default="small")
     p.add_argument("--dec_batch", type=int, default=64)
     p.add_argument("--dec_lr", type=float, default=1e-3)
     p.add_argument("--seed", type=int, default=0)
