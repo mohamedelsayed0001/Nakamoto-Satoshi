@@ -36,3 +36,28 @@ noise over the whole student update as in the real client), with no decoder invo
   attacker who makes fc1 dominate the update would raise its signal-to-noise; this check does not cover that case.
 - `scalemia_run.py` gives the attacker oracle bin assignment (from z_true); the realistic variant above shows this
   makes no difference undefended (0.979 vs 0.993) and none under noise.
+
+### Re-check (v2): sign flips, chance level, signal-to-noise (`scalemia_extraction_check_v2.py`)
+
+The mean cosine above can hide sign flips (the recovery divides by a noisy bias difference). v2 adds a
+sign-agnostic |cos|, a sign fixed without z_true (sign that aligns with the aux mean latent), the cosine of
+the weight-row difference alone (no division), and the per-sample signal/noise of that row.
+Reference levels: cos between latents of *different* images = 0.395; a random 384-d vector gives |cos| ~0.04.
+
+| sigma | mean cos | \|cos\| | sign-fixed | numerator only | weight-row SNR |
+|---|---|---|---|---|---|
+| 0 | 0.993 | 0.993 | 0.993 | 0.993 | - |
+| 1e-5 | 0.198 | 0.548 | 0.547 | 0.548 | 0.88 |
+| 3e-5 | 0.047 | 0.255 | 0.247 | 0.255 | 0.28 |
+| 1e-4 | -0.022 | 0.108 | 0.094 | 0.108 | 0.098 |
+| 1e-3 | 0.007 | 0.041 | 0.026 | 0.041 | 0.008 |
+| 1e-2 | 0.000 | 0.031 | 0.010 | 0.031 | 0.001 |
+
+- Sign flips mattered only at very small noise (1e-5). From 1e-4 the information itself is drowned (numerator
+  alone ~0.1, far below the 0.395 different-image level); from 1e-3 it is indistinguishable from random.
+- The transition is between 1e-5 and 1e-4, not at 1e-4.
+- The one-step update here (norm ~0.26) is far below the clip C=2, so the noise sigma*C is ~8x larger than the
+  signal's own scale suggests. An adaptive malicious server could inflate gradients to fill C (~8x) and make
+  fc1 dominate the update instead of ~1.5% of its squared norm (~8x more); our rough, unmeasured estimate is
+  ~60x more signal, i.e. SNR ~6 at sigma=1e-4 (recoverable), partial at 1e-3, likely still protected at 1e-2.
+  The sigma=1e-4 result therefore holds against Scale-MIA as implemented, not against an adaptive attacker.
