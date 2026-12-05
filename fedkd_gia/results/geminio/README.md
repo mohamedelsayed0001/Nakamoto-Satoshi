@@ -1,6 +1,20 @@
 # Geminio (VLM-targeted malicious-server GIA) vs our FedKD ViT-S student
 
-**Status: Geminio arm done; random-head baseline arm on the same batch still running.**
+**Result: on our FedKD ViT-S, Geminio isolates the target sample as designed, but HFGradInv cannot
+reconstruct it. Target PSNR is noise and indistinguishable from the random-head baseline (9.43 vs 9.25 dB).
+No DP sweep was run: the undefended attack already yields noise, so there is nothing for DP to reduce.**
+
+## Geminio vs baseline, same victim batch (CIFAR-100, B=16, no defense, 24k HFGradInv iterations)
+
+| | Geminio (CLIP-crafted head) | Baseline (random head) |
+|---|---|---|
+| target share of batch loss (uniform = 0.0625) | **0.960** | 0.064 |
+| cos(full-batch grad, target-only grad) | **0.999** | 0.268 |
+| **target PSNR** | **9.43 dB** | 9.25 dB |
+| mean best-match PSNR | 13.66 dB | 11.54 dB |
+| final objective (iter 24k) | 100.08 | 100.12 |
+
+Files: `{geminio,baseline}_cifar100_b16_s0.0.{json,png}` and `..._trajectory.txt`.
 
 ## Geminio result (CIFAR-100, B=16, no defense, 24k HFGradInv iterations)
 

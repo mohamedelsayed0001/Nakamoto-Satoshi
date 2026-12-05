@@ -1,0 +1,11 @@
+[    115s] victim batch: target='boy' (test idx 3707), within-batch CLIP p=0.955
+[    121s] MECHANISM [baseline] target loss share=0.064 (uniform=0.062) cos(batch grad, target grad)=0.268
+[    123s] |seed: 0 | It: 1 | Rec. loss: 200.9124 |  Task loss: 4.6288 | T: 0.75s
+[   1864s] |seed: 0 | It: 4001 | Rec. loss: 100.2524 |  Task loss: 4.6800 | T: 1740.32s
+[   4004s] |seed: 0 | It: 8001 | Rec. loss: 100.2634 |  Task loss: 4.6664 | T: 2140.82s
+[   6147s] |seed: 0 | It: 12001 | Rec. loss: 100.2649 |  Task loss: 4.6638 | T: 2142.82s
+[   8290s] |seed: 0 | It: 16001 | Rec. loss: 100.1794 |  Task loss: 4.6697 | T: 2143.11s
+[  10436s] |seed: 0 | It: 20001 | Rec. loss: 100.1448 |  Task loss: 4.6630 | T: 2145.98s
+[  12580s] |seed: 0 | It: 24000 | Rec. loss: 100.1215 |  Task loss: 4.6659 | T: 2143.77s
+[  12580s] Optimal candidate solution with rec. loss 0.1965 selected.
+[  12580s] RESULT mode=baseline query='' target=boy sigma=0.0 clip=0.0 iters=24000 batch=16 target_psnr=9.25 mean_psnr=11.54
