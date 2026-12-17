@@ -1,0 +1,2 @@
+# job id <TAB> shell command (run by colab_daemon.py from "TEST ENV"; a new id starts a new job)
+smoke1	pip -q install gmpy2 && python experiments/ca2fl_secagg/run_secagg.py --smoke
