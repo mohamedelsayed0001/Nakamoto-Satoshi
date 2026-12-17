@@ -65,8 +65,12 @@ def make_approach(sim, name):
     return type(name, (secure, base), extra)()
 
 
+# accuracy check: the main CIFAR-10 experiment 1 (100 clients, 20 at once), where CA2FL converges
+EXTRA = {"exp1_alpha05_conc20": HERE.parent / "cifar10_four_approaches" / "settings_exp1_alpha05_conc20.yaml"}
+
+
 def settings_path(exp):
-    return str(STRESS / f"settings_{exp}.yaml")
+    return str(EXTRA.get(exp, STRESS / f"settings_{exp}.yaml"))
 
 
 def job_done(sim, exp, approach, seed):

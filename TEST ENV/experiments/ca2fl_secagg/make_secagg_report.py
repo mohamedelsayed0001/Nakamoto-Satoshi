@@ -23,7 +23,7 @@ import yaml
 
 HERE = Path(__file__).absolute().parent
 STRESS = HERE.parent / "ca2fl_stress_test"
-EXPERIMENTS = ["s1_n500_conc100_alpha05", "s2_n1000_conc200_alpha03", "s3_n500_conc250_alpha01"]
+EXPERIMENTS = ["s1_n500_conc100_alpha05", "s2_n1000_conc200_alpha03", "s3_n500_conc250_alpha01", "exp1_alpha05_conc20"]
 ORDER = ["ca2fl", "ca2fl_client_cache", "ca2fl_lsa", "ca2fl_client_cache_lsa", "ca2fl_buffalo",
          "ca2fl_client_cache_buffalo"]
 SHORT = {"ca2fl": "CA2FL server cache", "ca2fl_client_cache": "CA2FL client cache",
@@ -221,10 +221,18 @@ def params_table(m, runs):
     return "| Approach | SA parameters |\n|---|---|\n" + "\n".join(lines)
 
 
+EXTRA = {"exp1_alpha05_conc20": HERE.parent / "cifar10_four_approaches" / "settings_exp1_alpha05_conc20.yaml"}
+
+
+def settings_file(exp):
+    return EXTRA.get(exp, STRESS / f"settings_{exp}.yaml")
+
+
 def report(exp):
     out = HERE / exp
-    S = yaml.safe_load(open(STRESS / f"settings_{exp}.yaml"))
-    shutil.copy(STRESS / f"settings_{exp}.yaml", out / "settings.yaml")
+    S = yaml.safe_load(open(settings_file(exp)))
+    S.setdefault("server_time_scale", 1.0)
+    shutil.copy(settings_file(exp), out / "settings.yaml")
     runs, m, u = load(exp)
     df = add_reference(metrics(m, u, S, runs), exp)
     df.to_csv(out / "secagg_metrics.csv", float_format="%.6g")
