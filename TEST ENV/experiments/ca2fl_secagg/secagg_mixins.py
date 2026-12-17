@@ -132,12 +132,14 @@ def inv_mod(a):
 
 
 def matmul_mod_np(A, B):
-    """(A @ B) mod P, exact, with float64 BLAS in chunks of the inner dimension (server side: numpy, one thread)."""
-    A, B = A.astype(np.float64), B.astype(np.float64)
-    acc = np.zeros((A.shape[0], B.shape[1]))
-    for s in range(0, A.shape[1], _CHUNK):
-        acc = np.fmod(acc + A[:, s:s + _CHUNK] @ B[s:s + _CHUNK], FIELD_P)
-    return acc.astype(np.int64)
+    """(A @ B) mod P, exact (server side: numpy, one thread). B is split into two 12-bit limbs so that each float64
+    GEMM is exact over the whole inner dimension (entries < 2^24 * 2^12 * K < 2^53 for K < 2^17)."""
+    A = A.astype(np.float64)
+    lo = (B & 0xFFF).astype(np.float64)
+    hi = (B >> 12).astype(np.float64)
+    r_lo = np.fmod(A @ lo, FIELD_P)
+    r_hi = np.fmod(A @ hi, FIELD_P)
+    return np.fmod(r_lo + np.fmod(r_hi * 4096, FIELD_P), FIELD_P).astype(np.int64)
 
 
 def matmul_mod_torch(A, B):
@@ -150,16 +152,23 @@ def matmul_mod_torch(A, B):
     return acc.long().cpu().numpy()
 
 
-def lagrange_matrix(src, dst):
-    """M[j, k] = l_j(dst_k): Lagrange basis over points src, evaluated at points dst (all mod P). O(|src|^2 + |src||dst|)."""
+def lagrange_matrix(src, dst, inv_small=None):
+    """M[j, k] = l_j(dst_k): Lagrange basis over points src, evaluated at points dst (all mod P). O(|src|^2 + |src||dst|).
+    inv_small[x] = 1/x mod P for 1 <= x < len(inv_small): when all points are small integers (as in the codec), the
+    inverses of the differences are table lookups, as an optimised implementation would do."""
     src = np.asarray(src, np.int64) % FIELD_P
     dst = np.asarray(dst, np.int64) % FIELD_P
     diff = (src[:, None] - src[None, :]) % FIELD_P
     np.fill_diagonal(diff, 1)
     w = inv_mod(prod_mod(diff, axis=1))                         # barycentric weights 1 / prod_{m!=j}(x_j - x_m)
-    dd = (dst[None, :] - src[:, None]) % FIELD_P                # (|src|, |dst|), never 0 (disjoint point sets)
+    raw = dst[None, :] - src[:, None]                           # (|src|, |dst|), never 0 (disjoint point sets)
+    dd = raw % FIELD_P
     l_dst = prod_mod(dd, axis=0)                                # prod_m (y_k - x_m)
-    return (((w[:, None] * inv_mod(dd)) % FIELD_P) * l_dst[None, :]) % FIELD_P
+    if inv_small is not None and np.abs(raw).max() < len(inv_small):
+        inv_dd = np.where(raw > 0, inv_small[np.abs(raw)], (FIELD_P - inv_small[np.abs(raw)]) % FIELD_P)
+    else:
+        inv_dd = inv_mod(dd)
+    return (((w[:, None] * inv_dd) % FIELD_P) * l_dst[None, :]) % FIELD_P
 
 
 # ============================================================================
@@ -181,7 +190,39 @@ class LightSecAggCodec:
         self.L = math.ceil(d / (self.U - self.T))
         self.beta = np.arange(1, self.U + 1, dtype=np.int64)                # piece points
         self.alpha = np.arange(self.U + 1, self.U + 1 + N, dtype=np.int64)   # user points
-        self.E = lagrange_matrix(self.beta, self.alpha)                       # (U, N) encoding matrix
+        self.inv_small = inv_mod(np.arange(self.U + N + 2, dtype=np.int64))  # public table of 1/x (setup)
+        self.E = lagrange_matrix(self.beta, self.alpha, self.inv_small)       # (U, N) encoding matrix
+        # factorial tables (setup): the decoding weights over all N users have closed forms, so a decode only has
+        # to correct them for the D users that did not answer (O(U D) instead of O(U^2))
+        M = self.U + N + 2
+        fact = np.ones(M, np.int64)
+        for x in range(1, M):
+            fact[x] = fact[x - 1] * x % FIELD_P
+        self.fact, self.inv_fact = fact, inv_mod(fact)
+        j = np.arange(N)
+        sign = np.where((N - 1 - j) % 2 == 0, 1, FIELD_P - 1)
+        self.w_full = (sign * self.inv_fact[j] % FIELD_P) * self.inv_fact[N - 1 - j] % FIELD_P
+        k = np.arange(self.U - self.T)
+        sgn = 1 if N % 2 == 0 else FIELD_P - 1
+        self.l_full = (sgn * self.fact[self.U - k + N - 1] % FIELD_P) * self.inv_fact[self.U - k - 1] % FIELD_P
+
+    def decode_coeffs(self, responders):
+        """SERVER: C[j, k] = Lagrange basis over the answering users' points, at beta_k (k < U - T)."""
+        R = np.asarray(responders)
+        Dp = np.setdiff1d(np.arange(self.N), R)
+        k = np.arange(self.U - self.T)
+        if len(Dp):
+            jd = R[:, None] - Dp[None, :]                                    # alpha_j - alpha_m = j - m
+            corr_w = prod_mod(np.where(jd > 0, jd, jd + FIELD_P), axis=1)
+            kd = (k[:, None] + 1) - (self.U + 1 + Dp[None, :])               # beta_k - alpha_m < 0
+            corr_l = inv_mod(prod_mod(kd + FIELD_P, axis=1))
+        else:
+            corr_w, corr_l = np.ones(len(R), np.int64), np.ones(len(k), np.int64)
+        w = self.w_full[R] * corr_w % FIELD_P
+        l = self.l_full * corr_l % FIELD_P
+        raw = (k[None, :] + 1) - (self.U + 1 + R[:, None])                   # beta_k - alpha_j < 0
+        inv_dd = (FIELD_P - self.inv_small[-raw]) % FIELD_P
+        return ((w[:, None] * inv_dd % FIELD_P) * l[None, :]) % FIELD_P
 
     def pieces(self, seed):
         """The U pieces (mask pieces, then noise pieces) of the mask with this seed, (U, L) int64."""
@@ -204,7 +245,7 @@ class LightSecAggCodec:
 
     def decode(self, responders, shares):
         """SERVER: recover the first U-T pieces of the combined mask from the U answers."""
-        C = lagrange_matrix(self.alpha[responders], self.beta[: self.U - self.T])   # (U, U-T)
+        C = self.decode_coeffs(responders)                                    # (U, U-T)
         return matmul_mod_np(C.T, shares).reshape(-1)[: self.d]
 
     def client_benchmark(self, reps=3):
@@ -231,7 +272,7 @@ RLWE_Q = 1 << RLWE_LOGQ
 RLWE_PT = 1 << 23              # plaintext modulus: ct = a*s + PT*e + x mod q
 RLWE_SIGMA = 4.5               # discrete Gaussian std of the error and the secret (Buffalo, following [4])
 JL_BITS = 2048                 # JL modulus N (Buffalo: log2 N = 2048)
-JL_SLOT_BITS = 16              # packing of the RLWE key coefficients into JL plaintexts
+JL_SLOT_BITS = 12              # packing (sums of up to 10 keys, |coef| <= 270 < 2^11); packing of the RLWE key coefficients into JL plaintexts
 
 
 def _sample_small(rng, shape):
