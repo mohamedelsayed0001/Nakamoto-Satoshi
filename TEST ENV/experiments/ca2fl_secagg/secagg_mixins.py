@@ -411,10 +411,17 @@ class SecAggClient:
     def train_for(self, start, quantum):
         n = super().train_for(start, quantum)
         if self.finished and not self._sa_delay_added:
+            # The per-update SA work that does not depend on the model (mask + shares; Buffalo: key protection and
+            # key shares) is the protocols' offline phase. Its computation shares the device with training, so it
+            # adds to the job; its extra upload uses the otherwise idle uplink during training, so only the part
+            # longer than training delays the update.
             a = self.server.approach
             compute = a.client_sa_seconds * self.S.device_slowdown / self.job_speed
-            upload = a.client_extra_upload_bytes * 8 / self._up_bps()
+            upload_full = a.client_extra_upload_bytes * 8 / self._up_bps()
+            training = self.finish_time - self.download_time
+            upload = max(0.0, upload_full - training)
             self.arrival_time += compute + upload
+            self.finish_time += compute
             self._sa_delay_added = True
             self._sa_compute, self._sa_upload = compute, upload
         return n
@@ -576,7 +583,7 @@ class SecAggBase:
         server.sa_wait += wait
         self.sa_recoveries_now += 1
         self.sa_recoveries_total += 1
-        t0 = time.perf_counter()
+        t0, ex0 = time.perf_counter(), server._excluded
         if self.protocol == "lsa":
             tx = time.perf_counter()
             shares, _ = self.codec.responder_shares([(seed, coef) for seed, coef in terms], who)
@@ -593,7 +600,7 @@ class SecAggBase:
             key = self.buf.reconstruct([self.buf.assistant_x[i] for i in who], shares)
             s_sum = self.buf.unpack(self.buf.jl_decrypt(jl_prods, key))
             out = self.buf.rlwe_decrypt(ct_sum, s_sum)
-        self.sa_decode_seconds += time.perf_counter() - t0
+        self.sa_decode_seconds += time.perf_counter() - t0 - (server._excluded - ex0)
         tx = time.perf_counter()
         if not np.array_equal(out, plain_sum):
             self.sa_mismatch_now += 1
