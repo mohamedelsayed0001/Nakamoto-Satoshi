@@ -18,7 +18,8 @@ contribution. Items marked **(done here)** were carried out in this experiment.
   uploads caused all of them is not confirmed (`README.md`, finding 5). With SA the server cannot see or filter
   such uploads, so the check must be on the client. **(done)** `SecAggClient.make_update` uploads zeros for a
   non-finite update and counts it in `sa_nonfinite`; the plain client cache does the same (`check_nonfinite.log`).
-  A Buffalo rerun on S2 with the check would confirm or rule out the cause.
+  A Buffalo rerun on S2 with the check did not diverge, so it neither confirms nor rules out the cause
+  (`README.md`, finding 5); a test needs a run that diverges, e.g. a larger `server_rate` or learning rate.
 * **The client-side SA work is the throughput bottleneck** (54% to 68% of each job). Precomputing the offline
   phase while the client is idle (both protocols allow it) would remove it from the critical path; simulate a
   pool of precomputed masks/keys per client.

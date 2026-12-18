@@ -89,6 +89,14 @@ Full tables (45 metrics) in each experiment's `README.md`, the numbers in `secag
    NaN or inf and counts it in `sa_nonfinite`; the plain client cache does the same and keeps its cache), verified
    by `check_nonfinite.py` (`check_nonfinite.log`). It prevents such uploads; whether they caused all of these
    failures is not established. The results above were made before it, so that all arms run the same code.
+   **Rerun with the check (inconclusive on the cause).** Both S2 Buffalo arms were rerun with the check on Kaggle
+   (`rerun_guard.py`, `s2_n1000_conc200_alpha03_guard/`, same settings and seed). Local training did not diverge
+   in either run (0 NaN training losses, 0 non-finite updates, 0 clipped uploads, the check never fired), and every
+   recovery matched: 0 / 1,877 and 0 / 1,865 failures, `h_error` 7.7e-08 and 2.4e-05. The runs took a different
+   path from the Colab ones (faster server CPU, 9,385 and 9,325 updates instead of 8,075 and 7,705). This adds
+   one more case where Buffalo is exact when training does not diverge, but it does not show whether the check
+   removes the failures when it does. In the original runs, only 98 of 299 and 145 of 355 failed buffers contain
+   an update with a NaN training loss.
 6. **Accuracy is not comparable here.** At 100 to 250 concurrent clients CA2FL with K = 5 diverges in every arm
    (final accuracy 10% to 26%, plain CA2FL reaches NaN loss in S2), with or without SA. SA's clipping to +-100 kept
    the SA arms finite, which is a side effect, not a result. The accuracy cost of SA's quantisation is measured
@@ -180,4 +188,5 @@ queue while the server is busy, back-pressure on clients). On top of that (`seca
 | `EQUIVALENCE.md` | the equivalence of the client-cache and server-cache steps (proof, repeated clients, how the convergence proof carries over, the SA quantisation variance term) |
 | `measure_repeats.py`, `repeats.csv` | how often a client appears twice in one buffer, in every run of the project |
 | `check_nonfinite.py`, `check_nonfinite.log` | unit and simulation check of the client-side non-finite guard |
+| `rerun_guard.py`, `s2_n1000_conc200_alpha03_guard/` | the two S2 Buffalo arms rerun with the guard (`guard_summary.csv`) |
 | `<experiment>/raw/` | the simulator's `_metrics.csv` and `_updates.csv` per run; `<experiment>/logs/` the run logs |
