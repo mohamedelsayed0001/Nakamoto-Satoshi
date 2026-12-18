@@ -1,0 +1,16 @@
+synthetic: 800 global steps (153 with a repeated client), |model| max 51.3: max |model diff| 1.96e-04, max |h diff| 7.75e-07, max |h - mean of caches| (incremental) 7.75e-07
+ca2fl                        seed=1    val= 43.90%  acc= 43.25%  time=   200.0s  updates=  427  worst10%= 28.48%  wall=448.3s
+ca2fl_incremental_h          seed=1    val= 44.00%  acc= 43.00%  time=   200.0s  updates=  427  worst10%= 28.82%  wall=444.2s
+    time  updates_ca2fl  updates_incremental  acc_ca2fl  acc_incremental  loss_ca2fl  loss_incremental  acc_diff
+  0.0000              0                    0     0.0990           0.0990      2.3066            2.3066    0.0000
+ 20.2965             35                   35     0.1530           0.1530      2.1677            2.1677    0.0000
+ 42.3908             80                   80     0.2690           0.2695      1.9338            1.9342    0.0005
+ 61.2800            125                  125     0.3060           0.3065      1.8200            1.8217    0.0005
+ 80.9452            170                  170     0.3380           0.3375      1.7264            1.7297    0.0005
+101.2143            210                  210     0.3320           0.3280      1.7908            1.7943    0.0040
+122.2945            250                  250     0.3850           0.3810      1.6341            1.6473    0.0040
+141.1007            290                  290     0.3980           0.3985      1.6141            1.5991    0.0005
+160.2497            340                  340     0.4220           0.4285      1.5178            1.5206    0.0065
+180.6764            380                  380     0.4155           0.4150      1.5273            1.5431    0.0005
+199.9902            427                  427     0.4325           0.4300      1.4908            1.5211    0.0025
+simulator: 11 evaluations, max |accuracy diff| 0.0065, same update counts: True
