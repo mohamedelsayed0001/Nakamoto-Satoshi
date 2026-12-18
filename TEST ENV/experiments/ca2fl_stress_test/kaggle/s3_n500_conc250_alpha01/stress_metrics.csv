@@ -1,0 +1,38 @@
+,ca2fl,ca2fl_incremental_h,ca2fl_client_cache,ca2fl_incremental_h / ca2fl,ca2fl_client_cache / ca2fl
+Final test accuracy (%),9.95,9.95,10.4,1,1.04523
+Best test accuracy (%),11.15,11.15,11.15,1,1
+Final worst-10% client accuracy (%),0,0,0,,
+Simulated time budget (s),600,600,600,1,1
+Client updates processed,41065,44633,44716,1.08689,1.08891
+Aggregations (global versions),8213,8926,8943,1.08681,1.08888
+Aggregations per simulated second,13.6884,14.8768,14.9051,1.08681,1.08888
+Updates processed per simulated second,68.4422,74.3888,74.527,1.08688,1.0889
+"Server time per aggregation, mean (ms)",63.8456,4.50381,2.04628,0.0705422,0.0320505
+"Server time per aggregation, p95 (ms)",95.6532,6.05983,2.66337,0.0633521,0.027844
+"Server time per aggregation, max (ms)",141.749,15.8138,26.1319,0.111562,0.184353
+"Server time per received update, mean (ms)",12.771,0.902481,0.493991,0.0706665,0.0386807
+"Server compute, total (s)",524.44,40.2804,22.0893,0.0768065,0.0421197
+Server busy share of the run (%),87.4074,6.71345,3.68156,0.0768064,0.0421196
+Max aggregations per second the server can sustain,15.6605,221.597,404.857,14.15,25.8521
+"Receive queue, peak length (updates)",82,4,4,0.0487805,0.0487805
+"Queue wait per update, mean (s)",0.247432,0.000155764,3.40166e-05,0.000629523,0.000137478
+"Queue wait per update, p95 (s)",0.955415,0.00106096,0,0.00111047,0
+"Staleness, mean (versions)",49.5645,49.5847,49.5839,1.00041,1.00039
+"Staleness, p95 (versions)",109,113,113,1.0367,1.0367
+"Staleness, max (versions)",631,689,691,1.09192,1.09509
+"Update age when applied, mean (s)",3.63639,3.34672,3.34074,0.92034,0.918697
+"Update age when applied, p95 (s)",8.02592,7.59228,7.56664,0.94597,0.942775
+Model size (MB),0.75524,0.75524,0.75524,1,1
+"Server algorithm state, peak (MB)",382.151,382.151,1.51048,1,0.00395257
+"Server algorithm state, peak (models)",506,506,2,1,0.00395257
+"Server memory incl. receive queue, peak (MB)",384.417,382.151,1.51048,0.994106,0.00392927
+"Client cache per client, max (MB)",0,0,0.75524,,
+"Client caches, all clients (MB)",0,0,377.62,,
+Clients holding a cache at the end,0,0,500,,
+"Client upload preparation per update, mean (ms)",0.245433,0.23827,1.30352,0.970815,5.31111
+"Client local training per update, mean (ms)",15.0618,12.3578,12.6172,0.820469,0.837694
+Client overhead vs local training (%),1.6295,1.9281,10.3313,1.18324,6.34016
+Upload per update (MB),0.75524,0.75524,0.75524,1,1
+Uploaded in total (MB),31013.9,33708.6,33771.3,1.08689,1.08891
+Total wall-clock run time of the simulation (s),1380.21,832.564,885.501,0.603216,0.641571
+Simulated time to process CA2FL's update count (s),599.995,552.429,551.329,0.920723,0.91889

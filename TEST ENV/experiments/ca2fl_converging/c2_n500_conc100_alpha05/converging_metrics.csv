@@ -1,0 +1,13 @@
+run,arm,seed,Final test accuracy (%),Best test accuracy (%),"Validation accuracy, last 5 evaluations (%)",Final worst-10% client accuracy (%),Client updates processed,Aggregations,"Server time per aggregation, mean (ms)",Server busy share of the run (%),"Queue wait per update, mean (ms)","Server state, peak (MB)","Client upload preparation per update, mean (ms)",Buffers with a repeated client (%),Wall-clock run time (s),"h_error, final",Non-finite uploads replaced,Non-finite deltas
+ca2fl_buffer_size=5_server_rate=0.1,ca2fl,1,53.7,53.7,52.268,42.9971,15388,3077,75.974,38.9679,15.0701,382.151,0.270076,0,560.772,0,0,0
+ca2fl_buffer_size=5_server_rate=0.1,ca2fl,2,49.95,56.25,51.048,38.1059,14703,2940,76.1338,37.311,14.8614,382.151,0.272598,0,542.149,0,0,0
+ca2fl_buffer_size=5_server_rate=0.1,ca2fl,3,50.65,54.05,51.316,42.0425,15135,3027,76.3785,38.5385,15.0812,384.417,0.271696,0,559.237,0,0,0
+ca2fl_incremental_h_buffer_size=5_server_rate=0.1,ca2fl_incremental_h,1,54.1,54.1,54.496,42.6519,15589,3117,5.0914,2.65019,0.070483,382.151,0.260057,0,311.552,5.19503e-09,0,0
+ca2fl_incremental_h_buffer_size=5_server_rate=0.1,ca2fl_incremental_h,2,52,52,49.04,41.5627,14789,2957,5.11965,2.52798,0.0598725,382.151,0.261843,0,299.41,4.94765e-09,0,0
+ca2fl_incremental_h_buffer_size=5_server_rate=0.1,ca2fl_incremental_h,3,49.5,53.65,47.756,39.291,15371,3074,5.18054,2.65961,0.0702666,382.151,0.264333,0,309.161,5.12227e-09,0,0
+ca2fl_client_cache_buffer_size=5_server_rate=0.1,ca2fl_client_cache,1,55.65,55.65,52.6,45.955,15460,3092,2.00729,1.28946,0.0107593,1.51048,1.49677,0,325.609,4.48199e-09,0,0
+ca2fl_client_cache_buffer_size=5_server_rate=0.1,ca2fl_client_cache,2,51.5,55.9,51.536,43.7926,14784,2956,2.01923,1.23961,0.0104253,1.51048,1.51036,0,314.439,6.22822e-09,0,0
+ca2fl_client_cache_buffer_size=5_server_rate=0.1,ca2fl_client_cache,3,50.85,53.4,51.292,37.9862,15256,3051,2.01976,1.27824,0.00884902,1.51048,1.50309,0,322.765,4.42378e-09,0,0
+ca2fl_client_cache_lsa_buffer_size=5_server_rate=0.1,ca2fl_client_cache_lsa,1,43.2,44.65,44.288,34.4593,7338,1467,40.1186,15.8843,3.53695,2.26972,11.5671,0,415.196,8.01332e-05,0,0
+ca2fl_client_cache_lsa_buffer_size=5_server_rate=0.1,ca2fl_client_cache_lsa,2,47.9,47.9,44.348,41.7068,6906,1381,40.077,15.3539,3.68507,2.26972,11.5446,0,389.785,7.64148e-05,0,0
+ca2fl_client_cache_lsa_buffer_size=5_server_rate=0.1,ca2fl_client_cache_lsa,3,41.25,43.5,40.252,29.2349,7400,1480,40.4922,16.1611,4.14714,2.26972,11.6308,0,421.375,8.9854e-05,0,0

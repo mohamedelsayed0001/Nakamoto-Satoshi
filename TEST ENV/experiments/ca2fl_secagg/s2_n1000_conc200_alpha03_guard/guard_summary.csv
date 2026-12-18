@@ -1,0 +1,3 @@
+run,updates,recoveries,mismatches,nonfinite_replaced,nan_train_loss,clipped_uploads,h_error,final_acc,mismatches_before,recoveries_before
+ca2fl_buffalo,9385,1877,0,0,0,0,7.68434e-08,9.55,299,1615
+ca2fl_client_cache_buffalo,9325,1865,0,0,0,0,2.41439e-05,10.3,355,1541

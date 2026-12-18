@@ -4,7 +4,9 @@ Three harsh CIFAR-10 experiments that compare the **cost** of the original CA2FL
 cached update per client) with CA2FL with client-side caches (`ca2fl_client_cache`, every client keeps its own cache
 and the server keeps only the running average `h` and a running sum). The two produce the same global steps (see
 `../cifar10_four_approaches/ca2fl_client_cache/README.md`), so the difference is not in accuracy but in **where the
-work and the memory are**. This test measures that.
+work and the memory are**. This test measures that. A third arm, the original CA2FL with an incremental `h`
+(`ca2fl_incremental_h`), separates the cost of Algorithm 2's O(N) recomputation from the cost of keeping the caches
+on the server: see [Third arm](#third-arm-ca2fl-with-an-incremental-h-kaggle-rerun).
 
 ![summary](summary.png)
 
@@ -71,6 +73,60 @@ The full tables (37 metrics each) are in each experiment's `README.md`, the numb
 > client-cache variant scores a few points higher in S1 and S2 only because it gets more (and fresher) updates in
 > the same time; with one seed this says nothing about accuracy.
 
+## Third arm: CA2FL with an incremental h (Kaggle rerun)
+
+`ca2fl_incremental_h` (`approaches/ca2fl_incremental_h.ipynb`) is the original CA2FL with the cache still on the
+server, but `h` updated incrementally (`h += sum over buffered clients of (delta_i - h_i) / N`) instead of being
+recomputed from all N caches. It gives the same global steps as `ca2fl` (checked in `check_incremental_h.py`, see
+`incremental_h_check.csv` and `check_incremental_h.log`). It is the fair server-cache baseline: it answers how much
+of the server-time gap comes from Algorithm 2's O(N) recomputation, which a careful implementation avoids, and how
+much comes from keeping the caches on the server at all.
+
+The Colab results above were measured on a different CPU, so the three arms were rerun together on one Kaggle T4
+machine (`kaggle/`, same settings, seed 1). Compare arms only within one machine.
+
+![headline table, three arms](kaggle/headline_table.png)
+
+Values: original / incremental h / client cache.
+
+| Metric | S1: 500 clients, 100 at once | S2: 1000 clients, 200 at once | S3: 500 clients, 250 at once |
+|---|---|---|---|
+| Server time per aggregation, mean | 47.6 / 3.7 / 1.6 ms | 96.1 / 4.1 / 1.8 ms | 63.8 / 4.5 / 2.0 ms |
+| Aggregations the server could sustain per second | 21 / 269 / 500 | 10.4 / 241 / 444 | 15.7 / 222 / 405 |
+| Server busy share of the run | 24.6% / 1.9% / 1.0% | 99.4% / 5.2% / 2.8% | 87.4% / 6.7% / 3.7% |
+| Client updates processed in 600 s | 15,515 / 15,542 / 15,579 | 31,020 / 37,804 / 37,820 | 41,065 / 44,633 / 44,716 |
+| Queue wait per update, mean | 5.8 / 0.03 / 0.01 ms | 648 / 0.11 / 0.02 ms | 247 / 0.16 / 0.03 ms |
+| Server algorithm state, peak | 382 / 382 / 1.5 MB | 760 / 760 / 1.5 MB | 382 / 382 / 1.5 MB |
+| Extra memory per client | 0 / 0 / 0.76 MB | 0 / 0 / 0.76 MB | 0 / 0 / 0.76 MB |
+| Client upload preparation per update | 0.20 / 0.20 / 1.09 ms | 0.21 / 0.22 / 1.22 ms | 0.25 / 0.24 / 1.30 ms |
+| Wall-clock run time of the simulation | 447 / 289 / 303 s | 1,058 / 546 / 587 s | 1,380 / 833 / 886 s |
+
+What this changes in the claim:
+
+1. **The incremental update removes most of the server-time gap**: 95% to 98% of the difference between the
+   original and the client-cache server (S1 95%, S2 98%, S3 96%). Its time per aggregation no longer grows with
+   N (3.7 ms at N = 500, 4.1 ms at N = 1000), its server is at most 7% busy, and it processes as many updates as the
+   client-cache variant in all three experiments. The throughput and queueing advantage reported above is
+   therefore an advantage over Algorithm 2 as written, not over a well-implemented server-side cache.
+2. **What remains in server time** is a factor of about 2.2 to 2.3 (3.7 vs 1.6 ms, 4.1 vs 1.8 ms, 4.5 vs 2.0 ms):
+   the incremental server still subtracts each buffered client's cached update twice (for the step and for `h`)
+   and swaps cache entries, while the client-cache server only adds the uploads. At under 7% busy share this makes
+   no difference to throughput here.
+3. **What remains in memory is the whole gap**: the incremental server still holds one model per client, 382 MB
+   (506 models) for 500 clients and 760 MB (1006 models) for 1000 clients, against 2 models (1.5 MB) for the
+   client-cache server, 250x to 500x less. This, together with the fact that the server never needs an individual
+   client's update (which is what lets it run under secure aggregation, see `../ca2fl_secagg/`), is the remaining
+   contribution: CA2FL that is privacy-compatible and memory-light, with the same steps.
+4. **The price on the client** is unchanged: one extra model per client (0.76 MB) and an upload preparation of
+   1.1 to 1.3 ms instead of 0.2 ms on this machine.
+5. **Correctness under stress** (smoke test, S3 settings, 30 simulated seconds): the incremental `h` equals the mean
+   of all caches to 4.0e-07 and the client-cache `h` equals the mean of all client caches to 4.1e-08.
+
+> **Note:** the Kaggle CPU is faster than the Colab one (original CA2FL: 47.6 vs 78.5 ms per aggregation in S1),
+> so S2 saturates less on Kaggle (31,020 instead of 19,490 updates). The ratios between the original and the
+> client-cache arm are similar on both machines (30x to 52x on Kaggle, 36x to 65x on Colab). Accuracy is again not a
+> result: all arms are at 10% to 19% (see the Important callout above).
+
 ## How the test works
 
 **The server's work is part of the simulated clock.** In `simulator.ipynb`, `on_update` takes zero simulated time,
@@ -97,9 +153,9 @@ training time and the time it spends preparing its upload, and the total wall-cl
 > **Caution:** limits of this test:
 > * One seed per run, and the server time is measured on a shared Colab VM, so single numbers vary by a few
 >   percent. The gaps measured here (36x to 65x in time, 250x to 500x in memory) are far larger than that.
-> * The server cost of CA2FL follows the paper's Algorithm 2, which recomputes `h` from all N caches. An
->   incremental update (`h += (delta_i - h_i) / N` for each buffered client) would make CA2FL's server time
->   independent of N as well, but it would still need all N caches in server memory.
+> * The server cost of the original CA2FL follows the paper's Algorithm 2, which recomputes `h` from all N
+>   caches. The incremental-h arm (section "Third arm") shows that most of that time gap disappears with an
+>   incremental update; the memory gap does not.
 > * Clients are assumed to keep their state between jobs and every upload to arrive, as in
 >   `approaches/ca2fl_client_cache.ipynb`.
 
@@ -127,10 +183,12 @@ no images.
 | `<experiment>/README.md` | settings and all 37 metrics of that experiment |
 | `<experiment>/stress_dashboard.png` | accuracy, updates and aggregations over time, aggregation time, memory, queue, staleness and age distributions, memory and compute bars |
 | `<experiment>/stress_metrics.csv`, `settings.yaml`, `raw/`, `logs/` | numbers, exact settings, raw CSVs, logs |
+| `kaggle/` | the three-arm rerun on one Kaggle T4 machine: same layout (`headline_table.png`, `summary.*`, one folder per experiment, `smoke/`) |
+| `check_incremental_h.py`, `.log`, `incremental_h_check.csv` | checks that `ca2fl_incremental_h` gives the same steps as `ca2fl` |
 | `smoke/` | 30-second check in S3 settings, including the `h` correctness check (`h_error` in the last metrics row) |
 | `settings_<experiment>.yaml` | the settings files (with `server_time_scale`) |
 | `stress_mixins.py` | the server-in-the-clock event loop and the instrumentation |
-| `run_stress.py` | runs experiments x {ca2fl, ca2fl_client_cache}, one job at a time; `--smoke` for the check |
+| `run_stress.py` | runs experiments x {ca2fl, ca2fl_incremental_h, ca2fl_client_cache}, one job at a time; `--smoke` for the check, `--out DIR` for the output folder |
 | `make_stress_report.py` | builds all reports from `raw/` |
 | `colab_stress.ipynb` | the Colab runner (T4 GPU; this folder is a Drive folder linked into the cloned project) |
 
@@ -144,6 +202,10 @@ python run_stress.py --smoke
 python run_stress.py
 python make_stress_report.py
 ```
+
+The Kaggle rerun used `python run_stress.py --smoke --out kaggle` and `python run_stress.py --out kaggle`, run by
+`../kaggle_runner/` (`make_kernel.py`), then `make_stress_report.py --root kaggle` and
+`make_headline_table.py --root kaggle`.
 
 > **Important:** run one job at a time and nothing else on the machine: the server's real aggregation time drives
 > the simulated clock.

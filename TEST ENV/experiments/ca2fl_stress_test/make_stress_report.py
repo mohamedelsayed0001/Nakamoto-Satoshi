@@ -2,16 +2,18 @@
 
     python make_stress_report.py                     # all experiments that have results
     python make_stress_report.py s1_n500_conc100_alpha05
+    python make_stress_report.py --root kaggle       # the three-arm rerun under kaggle/<experiment>/
 
-Writes into each <experiment>/:
-  stress_metrics.csv     every metric of the comparison, one row per metric, one column per approach (+ ratio)
+The approaches are those of ORDER whose raw CSVs exist (ca2fl, ca2fl_incremental_h, ca2fl_client_cache).
+Writes into each <root>/<experiment>/:
+  stress_metrics.csv     every metric of the comparison, one row per metric, one column per approach (+ ratios to ca2fl)
   stress_dashboard.png   3 x 3 figure: accuracy, work done, server cost, memory, queue, staleness, client overhead
   settings.yaml          the exact settings file used
   README.md              settings and the table
-and into this folder:
+and into <root>:
   summary.csv, summary.png   the headline metrics of all experiments side by side
 """
-import shutil, sys
+import argparse, shutil, sys
 from pathlib import Path
 
 import matplotlib
@@ -23,22 +25,30 @@ import yaml
 
 HERE = Path(__file__).absolute().parent
 EXPERIMENTS = ["s1_n500_conc100_alpha05", "s2_n1000_conc200_alpha03", "s3_n500_conc250_alpha01"]
-ORDER = ["ca2fl", "ca2fl_client_cache"]
-SHORT = {"ca2fl": "CA2FL (server cache)", "ca2fl_client_cache": "CA2FL client cache"}
-COLORS = {"ca2fl": "#d62728", "ca2fl_client_cache": "#9467bd"}     # the colours of the main CIFAR-10 reports
+ORDER = ["ca2fl", "ca2fl_incremental_h", "ca2fl_client_cache"]
+SHORT = {"ca2fl": "CA2FL (server cache)", "ca2fl_incremental_h": "CA2FL incremental h (server cache)",
+         "ca2fl_client_cache": "CA2FL client cache"}
+COLORS = {"ca2fl": "#d62728", "ca2fl_incremental_h": "#ff7f0e",
+          "ca2fl_client_cache": "#9467bd"}     # the first and last: the colours of the main CIFAR-10 reports
+ROOT = HERE                                    # results root (--root)
+
+
+def present(exp):
+    return [r for r in ORDER if (ROOT / exp / "raw" / f"{r}_seed1_metrics.csv").exists()]
 
 
 def load(exp):
-    raw = HERE / exp / "raw"
-    m = {r: pd.read_csv(raw / f"{r}_seed1_metrics.csv") for r in ORDER}
-    u = {r: pd.read_csv(raw / f"{r}_seed1_updates.csv") for r in ORDER}
+    raw = ROOT / exp / "raw"
+    runs = present(exp)
+    m = {r: pd.read_csv(raw / f"{r}_seed1_metrics.csv") for r in runs}
+    u = {r: pd.read_csv(raw / f"{r}_seed1_updates.csv") for r in runs}
     return m, u
 
 
 def metrics(exp, m, u, S):
     """One dict per approach: name -> value. Keys are human-readable metric names with units."""
     rows = {}
-    for r in ORDER:
+    for r in m:
         M, U = m[r], u[r]
         last = M.iloc[-1]
         agg = U[U.aggregated]
@@ -91,21 +101,28 @@ def metrics(exp, m, u, S):
         # ---- run time ----
         d["Total wall-clock run time of the simulation (s)"] = float(last.wall_total_seconds)
         rows[r] = d
-    # how long the client-cache variant needed to do the work CA2FL did in the whole budget
-    U2 = u["ca2fl_client_cache"]
+    # how long each other variant needed to do the work CA2FL did in the whole budget
     n = len(u["ca2fl"])
-    t_same = float(U2.done_time.iloc[n - 1]) if len(U2) >= n else np.nan
-    rows["ca2fl"]["Simulated time to process CA2FL's update count (s)"] = float(m["ca2fl"].time.iloc[-1])
-    rows["ca2fl_client_cache"]["Simulated time to process CA2FL's update count (s)"] = t_same
+    for r in m:
+        U2 = u[r]
+        t_same = float(U2.done_time.iloc[n - 1]) if len(U2) >= n else np.nan
+        rows[r]["Simulated time to process CA2FL's update count (s)"] = \
+            float(m["ca2fl"].time.iloc[-1]) if r == "ca2fl" else t_same
     df = pd.DataFrame(rows)
-    df["client / server ratio"] = df["ca2fl_client_cache"] / df["ca2fl"].replace(0, np.nan)
+    for r in m:
+        if r != "ca2fl":
+            df[ratio_col(r)] = df[r] / df["ca2fl"].replace(0, np.nan)
     return df
+
+
+def ratio_col(r):
+    return f"{r} / ca2fl"
 
 
 def dashboard(exp, m, u, S, df, out):
     fig, ax = plt.subplots(3, 3, figsize=(16, 13))
     ax = ax.ravel()
-    for r in ORDER:
+    for r in m:
         M, U, c, lab = m[r], u[r], COLORS[r], SHORT[r]
         kw = dict(marker="o", markersize=3, color=c, label=lab)
         ax[0].plot(M.time, 100 * M.accuracy, **kw)
@@ -115,7 +132,7 @@ def dashboard(exp, m, u, S, df, out):
         ax[3].plot(A["update"].values, 1000 * A.server_real_seconds.values, ".", markersize=2, color=c, alpha=.4, label=lab)
         ax[4].plot(M.time, M.server_peak_mb, **kw)
         ax[5].plot(M.time, M.queue_len, **kw)
-        bins = np.arange(0, max(u[x].staleness.max() for x in ORDER) + 2)
+        bins = np.arange(0, max(u[x].staleness.max() for x in m) + 2)
         ax[6].hist(U.staleness, bins=bins, density=True, histtype="step", color=c, label=lab, linewidth=1.5)
         ax[7].hist(U.age_seconds, bins=60, density=True, histtype="step", color=c, label=lab, linewidth=1.5)
     titles = ["Test accuracy (%) vs simulated time", "Client updates processed (cumulative)",
@@ -135,10 +152,10 @@ def dashboard(exp, m, u, S, df, out):
              "Client prep\nper update (ms)"]
     keys = ["Server algorithm state, peak (MB)", "Client caches, all clients (MB)", "Server compute, total (s)",
             "Client upload preparation per update, mean (ms)"]
-    x = np.arange(len(keys))
-    for i, r in enumerate(ORDER):
+    x, w = np.arange(len(keys)), .8 / len(m)
+    for i, r in enumerate(m):
         vals = [df.loc[k, r] for k in keys]
-        bars = ax[8].bar(x + (i - .5) * .38, vals, .38, color=COLORS[r], label=SHORT[r])
+        bars = ax[8].bar(x + (i - (len(m) - 1) / 2) * w, vals, w, color=COLORS[r], label=SHORT[r])
         for b, v in zip(bars, vals):
             ax[8].text(b.get_x() + b.get_width() / 2, max(v, 1e-3), f"{v:.3g}", ha="center", va="bottom", fontsize=7)
     ax[8].set_xticks(x, names, fontsize=8)
@@ -164,16 +181,21 @@ def fmt(v):
 
 
 def table(df):
-    lines = ["| Metric | CA2FL (server cache) | CA2FL client cache | client / server |", "|---|---|---|---|"]
+    runs = [r for r in ORDER if r in df]
+    others = [r for r in runs if r != "ca2fl"]
+    head = ["Metric", *[SHORT[r] for r in runs], *[f"{SHORT[r]} / CA2FL" for r in others]]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for k, row in df.iterrows():
-        ratio = row["client / server ratio"]
-        ratio = "" if not np.isfinite(ratio) else f"{ratio:.3g}x"
-        lines.append(f"| {k} | {fmt(row['ca2fl'])} | {fmt(row['ca2fl_client_cache'])} | {ratio} |")
+        ratios = []
+        for r in others:
+            v = row[ratio_col(r)]
+            ratios.append("" if not np.isfinite(v) else f"{v:.3g}x")
+        lines.append("| " + " | ".join([k, *[fmt(row[r]) for r in runs], *ratios]) + " |")
     return "\n".join(lines)
 
 
 def report(exp):
-    out = HERE / exp
+    out = ROOT / exp
     S = yaml.safe_load(open(HERE / f"settings_{exp}.yaml"))
     shutil.copy(HERE / f"settings_{exp}.yaml", out / "settings.yaml")
     m, u = load(exp)
@@ -182,8 +204,8 @@ def report(exp):
     dashboard(exp, m, u, S, df, out)
     (out / "README.md").write_text(f"""# {exp}
 
-CA2FL with a server-side cache against CA2FL with client-side caches, under stress. Part of the CA2FL stress test
-(see `../README.md` for the method).
+CA2FL with a server-side cache (recomputing `h` from all caches, and updating it incrementally) against CA2FL with
+client-side caches, under stress. Part of the CA2FL stress test (see the stress test's `README.md` for the method).
 
 | Setting | Value |
 |---|---|
@@ -193,7 +215,7 @@ CA2FL with a server-side cache against CA2FL with client-side caches, under stre
 | Dirichlet alpha | {S['dirichlet_alpha']} |
 | Simulated time budget | {S['max_time']} s |
 | Local training | {S['local_epochs']} epochs, batch {S['batch_size']}, lr {S['lr']}, momentum {S['momentum']} |
-| Both approaches | buffer K = 5, server_rate 0.5 (as in `approaches/ca2fl*.ipynb`) |
+| All approaches | buffer K = 5, server_rate 0.5 (as in `approaches/ca2fl*.ipynb`) |
 | Server work in the clock | yes, scale {S['server_time_scale']} (simulated s per real s of server work) |
 | Seed | {S['seeds']} |
 
@@ -201,7 +223,7 @@ CA2FL with a server-side cache against CA2FL with client-side caches, under stre
 
 ## All metrics
 
-The last column is the client-cache value divided by the server-cache value.
+The ratio columns divide each variant's value by the original CA2FL's.
 
 {table(df)}
 
@@ -229,10 +251,12 @@ def summary(dfs):
     rows = []
     for exp, df in dfs.items():
         for k in keys:
-            rows.append(dict(experiment=exp, metric=k, ca2fl=df.loc[k, "ca2fl"],
-                             ca2fl_client_cache=df.loc[k, "ca2fl_client_cache"], ratio=df.loc[k, "client / server ratio"]))
+            row = dict(experiment=exp, metric=k)
+            row.update({r: df.loc[k, r] for r in ORDER if r in df})
+            row.update({ratio_col(r): df.loc[k, ratio_col(r)] for r in ORDER if r in df and r != "ca2fl"})
+            rows.append(row)
     s = pd.DataFrame(rows)
-    s.to_csv(HERE / "summary.csv", index=False, float_format="%.6g")
+    s.to_csv(ROOT / "summary.csv", index=False, float_format="%.6g")
 
     plot = ["Aggregations per simulated second", "Server time per aggregation, mean (ms)",
             "Server algorithm state, peak (MB)", "Update age when applied, mean (s)",
@@ -240,9 +264,11 @@ def summary(dfs):
     fig, ax = plt.subplots(2, 3, figsize=(15, 8))
     x = np.arange(len(dfs))
     for a, k in zip(ax.ravel(), plot):
-        for i, r in enumerate(ORDER):
+        runs = [r for r in ORDER if all(r in dfs[e] for e in dfs)]
+        w = .8 / len(runs)
+        for i, r in enumerate(runs):
             vals = [dfs[e].loc[k, r] for e in dfs]
-            bars = a.bar(x + (i - .5) * .38, vals, .38, color=COLORS[r], label=SHORT[r])
+            bars = a.bar(x + (i - (len(runs) - 1) / 2) * w, vals, w, color=COLORS[r], label=SHORT[r])
             for b, v in zip(bars, vals):
                 a.text(b.get_x() + b.get_width() / 2, v, f"{v:.3g}", ha="center", va="bottom", fontsize=7)
         a.set_xticks(x, [e.split("_", 1)[0].upper() + "\n" + e.split("_", 1)[1] for e in dfs], fontsize=8)
@@ -251,14 +277,19 @@ def summary(dfs):
         a.legend(fontsize=8)
     fig.suptitle("CA2FL stress test: server-side cache vs client-side caches", fontsize=12)
     fig.tight_layout()
-    fig.savefig(HERE / "summary.png", dpi=150)
+    fig.savefig(ROOT / "summary.png", dpi=150)
     plt.close(fig)
     return s
 
 
 def main():
-    exps = sys.argv[1:] or [e for e in EXPERIMENTS if all((HERE / e / "raw" / f"{r}_seed1_metrics.csv").exists()
-                                                        for r in ORDER)]
+    global ROOT
+    p = argparse.ArgumentParser()
+    p.add_argument("experiments", nargs="*")
+    p.add_argument("--root", default=None, help="results root (default: this folder)")
+    a = p.parse_args()
+    ROOT = Path(a.root).absolute() if a.root else HERE
+    exps = a.experiments or [e for e in EXPERIMENTS if {"ca2fl", "ca2fl_client_cache"} <= set(present(e))]
     dfs = {e: report(e) for e in exps}
     for e, df in dfs.items():
         print(f"== {e}")
