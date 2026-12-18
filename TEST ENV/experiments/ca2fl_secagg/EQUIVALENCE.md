@@ -118,12 +118,16 @@ so a step differs only in proportion to the share of surplus updates in its buff
 | main experiment exp3, and the exp3 CA2FL check | 100 / 50 | 1,469 each | 0 |
 | stress test S1, S2, S3 (both arms) | 500 / 100; 1000 / 200; 500 / 250 | 3,082 to 8,922 | 0 |
 | secure-aggregation experiment, S1 to S3 (all arms) | as the stress test | 1,377 to 7,565 | 0 |
+| stress test, three-arm Kaggle rerun (incl. `ca2fl_incremental_h`) | as the stress test | 3,103 to 8,943 | 0 |
+| converging C1 (4 arms x 3 seeds) | 100 / 20 | 295 to 423 | 0 |
+| converging C2 (4 arms x 3 seeds) and its sweep (K = 5, 10, 20) | 500 / 100 | 777 to 3,120 | 0 |
 
 A repeat needs one client to finish two jobs while the other `K - 1` updates of the buffer arrive. With `C`
 clients training at once, about `C` updates arrive during one job, so a repeat needs a client roughly `C / K` times
 faster than its peers within a single buffer: it happens only when concurrency is low relative to `K` and device
 speeds are very spread (exp1 and exp2: 20 at once, 1 buffer in about 430), and never at the stress-test scale.
-(Results of `../ca2fl_converging/`, where it is also measured, are in that folder's README.)
+Over every run of the project, 4 of 185,043 buffers contain a repeated client. The converging C1 runs use the
+exp1 settings and have none in 12 runs (4,369 buffers), so exp1's single repeat is a rare event even at 20 at once.
 
 ## 5. Convergence
 

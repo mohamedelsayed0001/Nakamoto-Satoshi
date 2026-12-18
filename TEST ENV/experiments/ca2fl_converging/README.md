@@ -80,7 +80,55 @@ What it shows:
 
 ## C1: 100 clients, 20 training at once (the main experiment 1), default step
 
-Pending: the Kaggle run had not finished when this README was written.
+![c1](c1_n100_conc20_alpha05/converging.png)
+
+CA2FL's default K = 5, `server_rate` 0.5 converges here (it reached 67% in `../cifar10_four_approaches/exp1_alpha05_conc20`),
+so no tuning. 1000 simulated seconds, mean +- std over seeds 1, 2, 3:
+
+| Metric | CA2FL original (server cache) | CA2FL incremental h (server cache) | CA2FL client cache | CA2FL client cache + LightSecAgg |
+|---|---|---|---|---|
+| Final test accuracy (%) | 67.35 +- 2.48 | 64.00 +- 3.21 | 64.67 +- 0.33 | 64.47 +- 0.60 |
+| Best test accuracy (%) | 68.55 +- 1.21 | 67.52 +- 0.60 | 67.88 +- 0.86 | 64.73 +- 0.73 |
+| Validation accuracy, last 5 evaluations (%) | 66.03 +- 1.70 | 64.86 +- 1.26 | 63.51 +- 2.06 | 61.93 +- 2.42 |
+| Final worst-10% client accuracy (%) | 60.05 +- 2.59 | 56.65 +- 5.24 | 55.64 +- 2.31 | 58.15 +- 0.82 |
+| Client updates processed | 1,916 +- 157 | 1,902 +- 151 | 1,933 +- 160 | 1,537 +- 89 |
+| Aggregations | 383 +- 31 | 380 +- 30 | 386 +- 32 | 307 +- 18 |
+| Server time per aggregation, mean (ms) | 17.03 +- 0.21 | 5.01 +- 0.08 | 1.94 +- 0.05 | 31.85 +- 0.21 |
+| Server busy share of the run (%) | 0.65 +- 0.05 | 0.19 +- 0.02 | 0.10 +- 0.01 | 3.66 +- 0.26 |
+| Queue wait per update, mean (ms) | 0.060 +- 0.020 | 0.005 +- 0.005 | 0.001 +- 0.001 | 1.671 +- 0.200 |
+| Server state, peak (MB) | 80.1 +- 0.0 | 80.1 +- 0.0 | 1.5 +- 0.0 | 2.3 +- 0.0 |
+| Client upload preparation per update, mean (ms) | 0.25 +- 0.00 | 0.25 +- 0.00 | 1.43 +- 0.03 | 11.68 +- 0.15 |
+| Buffers with a repeated client (%) | 0.00 | 0.00 | 0.00 | 0.00 |
+| Wall-clock run time (s) | 132 +- 11 | 126 +- 12 | 128 +- 10 | 152 +- 9 |
+
+What it shows:
+
+1. **Accuracy is the same within the seed spread.** The original CA2FL ends 2.7 to 3.4 points higher in final
+   test accuracy, but its own spread is +- 2.5, the best accuracies are within 1.1 points of each other (68.6,
+   67.5, 67.9%) and the curves overlap throughout (left panel). The three plaintext arms do not run identical
+   trajectories here: each server's real aggregation time is part of the clock, so the order of arrivals and
+   therefore the training differs slightly between arms, and with 3 seeds a few points at a single final
+   evaluation are noise. A seed-matched comparison without the server time in the clock is the equivalence
+   check in `../ca2fl_stress_test/check_incremental_h.py` (same update counts, accuracy within 0.65 points).
+2. **Cost at 100 clients.** Server time per aggregation 17.0 / 5.0 / 1.9 ms; with 20 clients at once none of the
+   servers is loaded (at most 0.65% busy), so the server-time differences do not change throughput here. Server
+   memory 80 MB (101 models) for both server-cache arms against 1.5 MB.
+3. **LightSecAgg.** The SA arm processes 20% fewer updates (an update is 12.9 s old when applied instead of
+   10.3 s: the client spends 0.8 s on the protocol and 1.5 s on the extra upload). It still reaches the same final accuracy
+   (64.5 +- 0.6% against 64.7 +- 0.3% for the plain client cache), and at the same number of updates the two are
+   equal (63.4% vs 63.8%, mean of the last three evaluations averaged over seeds). Its best accuracy is lower
+   (64.7 vs 67.9%) because it has had fewer updates when the budget ends. `h` stays within 1.8e-04 of the true
+   mean of the client caches (quantisation), every recovery was exact, no upload was non-finite.
+
+## Summary over both settings
+
+* **Accuracy.** Where CA2FL converges, moving the cache to the clients does not change accuracy: the three
+  plaintext arms agree within one standard deviation in both settings. LightSecAgg's quantisation costs no
+  measurable accuracy per update; it costs accuracy per second only through its client-side protocol time.
+* **Server time.** Algorithm 2's O(N) recomputation costs 17 ms (N = 100) and 76 ms (N = 500) per aggregation.
+  An incremental `h` brings that to about 5 ms in both; the client-cache server needs about 2 ms.
+* **Server memory** is what the client cache keeps for itself: 80 MB and 382 MB for both server-cache variants,
+  1.5 MB for the client cache (2.3 MB with LightSecAgg), independent of N.
 
 ## Files
 

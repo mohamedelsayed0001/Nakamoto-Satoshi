@@ -1,0 +1,13 @@
+run,arm,seed,Final test accuracy (%),Best test accuracy (%),"Validation accuracy, last 5 evaluations (%)",Final worst-10% client accuracy (%),Client updates processed,Aggregations,"Server time per aggregation, mean (ms)",Server busy share of the run (%),"Queue wait per update, mean (ms)","Server state, peak (MB)","Client upload preparation per update, mean (ms)",Buffers with a repeated client (%),Wall-clock run time (s),"h_error, final",Non-finite uploads replaced,Non-finite deltas
+ca2fl,ca2fl,1,64.9,67.55,64.088,57.8241,2090,418,16.8848,0.706181,0.0814088,80.0554,0.250078,0,144.843,0,0,0
+ca2fl,ca2fl,2,67.3,68.2,66.728,59.4396,1785,357,17.271,0.616909,0.0576104,80.0554,0.257083,0,123.546,0,0,0
+ca2fl,ca2fl,3,69.85,69.9,67.276,62.899,1872,374,16.9394,0.633906,0.0423817,80.0554,0.250661,0,127.988,0,0,0
+ca2fl_incremental_h,ca2fl_incremental_h,1,61.95,67.1,64.096,56.2736,2072,414,5.09718,0.211448,0.00506627,80.0554,0.252762,0,140.04,7.04313e-09,0,0
+ca2fl_incremental_h,ca2fl_incremental_h,2,62.35,67.25,64.156,51.6156,1785,357,4.96592,0.177598,0.0100846,80.0554,0.243513,0,117.901,1.00117e-08,0,0
+ca2fl_incremental_h,ca2fl_incremental_h,3,67.7,68.2,66.316,62.0677,1849,369,4.95499,0.183167,0.000504807,80.0554,0.245142,0,121.375,5.47152e-09,0,0
+ca2fl_client_cache,ca2fl_client_cache,1,64.5,68.65,65.052,53.7073,2115,423,1.90095,0.103591,0.0010681,1.51048,1.42011,0,139.48,7.45058e-09,0,0
+ca2fl_client_cache,ca2fl_client_cache,2,64.45,66.95,64.3,55.0155,1813,362,1.9936,0.0932977,0.00104897,1.51048,1.4543,0,121.547,5.12227e-09,0,0
+ca2fl_client_cache,ca2fl_client_cache,3,65.05,68.05,61.172,58.1966,1870,374,1.93024,0.0917943,0,1.51048,1.40271,0,123.277,6.34282e-09,0,0
+ca2fl_client_cache_lsa,ca2fl_client_cache_lsa,1,65.05,65.05,59.944,57.3865,1640,328,32.0779,3.93406,1.8843,2.26652,11.7923,0,162.198,0.000203036,0,0
+ca2fl_client_cache_lsa,ca2fl_client_cache_lsa,2,64.5,65.25,64.62,59.0199,1478,295,31.8147,3.63836,1.48665,2.26652,11.7408,0,145.056,0.000170672,0,0
+ca2fl_client_cache_lsa,ca2fl_client_cache_lsa,3,63.85,63.9,61.22,58.0526,1494,298,31.6648,3.40719,1.64137,2.26652,11.5054,0,147.955,0.000180891,0,0
