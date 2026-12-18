@@ -1,0 +1,15 @@
+PASS  finite updates: same uploads and cache as without the guard  
+PASS  NaN update: uploads y = 0  
+PASS  NaN update: cache unchanged  
+PASS  next finite update calibrated against the kept cache  
+PASS  ca2fl_client_cache: every non-finite update replaced and counted  (20 of 20 handled updates, 81 updates)
+PASS  ca2fl_client_cache: h equals the average of the client caches  (h_error 7.45e-09)
+PASS  ca2fl_client_cache: model stays finite  (accuracy 90.3%)
+PASS  ca2fl_client_cache_lsa: every non-finite update replaced and counted  (17 of 17 handled updates, 69 updates)
+PASS  ca2fl_client_cache_lsa: all SA recoveries exact  (13 recoveries)
+PASS  ca2fl_client_cache_lsa: h equals the average of the client caches  (h_error 1.52e-04)
+PASS  ca2fl_client_cache_lsa: model stays finite  (accuracy 88.7%)
+PASS  ca2fl_lsa: every non-finite update replaced and counted  (16 of 16 handled updates, 65 updates)
+PASS  ca2fl_lsa: all SA recoveries exact  (14 recoveries)
+PASS  ca2fl_lsa: model stays finite  (accuracy 86.4%)
+ALL PASS

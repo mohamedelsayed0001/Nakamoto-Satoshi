@@ -1,9 +1,11 @@
-"""Run the CA2FL stress test: each experiment (settings file) x {ca2fl, ca2fl_client_cache}, one job at a time.
+"""Run the CA2FL stress test: each experiment (settings file) x {ca2fl, ca2fl_incremental_h, ca2fl_client_cache},
+one job at a time.
 
 Each job runs the project's simulator.ipynb with the approach from approaches/<name>.ipynb, plus the stress-test
 mixins of stress_mixins.py (the server's work is part of the simulated clock; extra metrics). Results:
   <experiment>/raw/    per-seed metrics and updates CSVs
   <experiment>/logs/   one log per job
+(under --out DIR instead of this folder when given, e.g. --out kaggle for the three-arm rerun on Kaggle).
 A job whose CSV already exists with the same settings is skipped. When all jobs are done, make_stress_report.py
 builds the reports.
 
@@ -14,6 +16,7 @@ Usage (from anywhere):
     python run_stress.py                       # all three experiments
     python run_stress.py s1_n500_conc100_alpha05
     python run_stress.py --smoke               # 30 simulated seconds of each, into smoke/ (checks the setup)
+    python run_stress.py --out kaggle          # all three arms, results under kaggle/<experiment>/
 """
 import argparse, multiprocessing as mp, os, subprocess, sys, time
 from pathlib import Path
@@ -21,7 +24,8 @@ from pathlib import Path
 HERE = Path(__file__).absolute().parent
 ROOT = next(p for p in HERE.parents if (p / "settings.yaml").exists())
 EXPERIMENTS = ["s1_n500_conc100_alpha05", "s2_n1000_conc200_alpha03", "s3_n500_conc250_alpha01"]
-APPROACHES = ["ca2fl", "ca2fl_client_cache"]
+APPROACHES = ["ca2fl", "ca2fl_incremental_h", "ca2fl_client_cache"]
+OUT = HERE                      # results root, set by --out
 
 # simulator.ipynb keeps the server model where the network lives; on a GPU the client updates are on the CPU.
 GPU_FIX = ("self.model = copy.deepcopy(net.state_dict())",
@@ -55,7 +59,7 @@ def settings_path(exp):
 
 def job_done(sim, exp, approach, seed):
     import pandas as pd
-    f = HERE / exp / "raw" / f"{approach}_seed{seed}_metrics.csv"
+    f = OUT / exp / "raw" / f"{approach}_seed{seed}_metrics.csv"
     if not f.exists():
         return False
     m = pd.read_csv(f)
@@ -63,8 +67,8 @@ def job_done(sim, exp, approach, seed):
 
 
 def worker(args):
-    exp, approach, seed, smoke = args
-    out = HERE / ("smoke" if smoke else exp)
+    exp, approach, seed, smoke, root = args
+    out = Path(root) / ("smoke" if smoke else exp)
     log = out / "logs" / f"{approach}_seed{seed}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
@@ -87,7 +91,10 @@ def main():
     p.add_argument("experiments", nargs="*", default=EXPERIMENTS)
     p.add_argument("--approaches", nargs="+", default=APPROACHES)
     p.add_argument("--smoke", action="store_true")
+    p.add_argument("--out", default=None, help="results root (default: this folder)")
     a = p.parse_args()
+    global OUT
+    OUT = (HERE / a.out) if a.out else HERE
     exps = a.experiments[-1:] if a.smoke else a.experiments
 
     sim = load_simulator()
@@ -100,7 +107,7 @@ def main():
     jobs = []
     for exp in exps:
         seeds = sim["load_settings"](settings_path(exp)).seeds
-        todo = [(exp, ap, s, a.smoke) for ap in a.approaches for s in seeds
+        todo = [(exp, ap, s, a.smoke, str(OUT)) for ap in a.approaches for s in seeds
                 if a.smoke or not job_done(sim, exp, ap, s)]
         print(f"{exp}: {len(todo)} job(s) to run", flush=True)
         jobs += todo
@@ -111,21 +118,21 @@ def main():
             print(f"[{time.strftime('%H:%M:%S')}] {n}/{len(jobs)} {exp} {approach} seed={seed} {status} "
                   f"({sec / 60:.1f} min, elapsed {(time.time() - t0) / 3600:.2f} h)", flush=True)
             if status != "ok":
-                log = HERE / ("smoke" if a.smoke else exp) / "logs" / f"{approach}_seed{seed}.log"
+                log = OUT / ("smoke" if a.smoke else exp) / "logs" / f"{approach}_seed{seed}.log"
                 print(log.read_text()[-3000:], flush=True)
 
     if a.smoke:
         import pandas as pd
         for ap in a.approaches:
-            m = pd.read_csv(HERE / "smoke" / "raw" / f"{ap}_seed1_metrics.csv")
-            u = pd.read_csv(HERE / "smoke" / "raw" / f"{ap}_seed1_updates.csv")
+            m = pd.read_csv(OUT / "smoke" / "raw" / f"{ap}_seed1_metrics.csv")
+            u = pd.read_csv(OUT / "smoke" / "raw" / f"{ap}_seed1_updates.csv")
             last = m.iloc[-1]
-            print(f"{ap:20s} updates={int(last.updates)} aggregations={int(last.aggregations)} "
+            print(f"{ap:22s} updates={int(last.updates)} aggregations={int(last.aggregations)} "
                   f"server_mb={last.server_state_mb:.1f} client_cache_mb={last.client_cache_total_mb:.1f} "
                   f"agg_ms={1000 * u[u.aggregated].server_real_seconds.mean():.2f} "
                   f"queue_peak={int(last.queue_peak)} h_error={last.h_error:.2e} wall={last.wall_total_seconds:.0f}s")
         return
-    r = subprocess.run([sys.executable, str(HERE / "make_stress_report.py"), *exps], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, str(HERE / "make_stress_report.py"), "--root", str(OUT), *exps], capture_output=True, text=True)
     print(r.stdout[-4000:] + r.stderr[-4000:], flush=True)
 
 

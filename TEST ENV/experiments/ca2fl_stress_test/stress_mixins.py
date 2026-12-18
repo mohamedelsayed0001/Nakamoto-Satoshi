@@ -55,6 +55,7 @@ class TimedClient:
         u.client_prepare_seconds = time.perf_counter() - t0 - self._copy_seconds
         u.client_train_seconds = self.train_real
         u.client_cache_bytes = state_bytes(getattr(self, "cache", None) or {})
+        u.delta_nonfinite = not all(torch.isfinite(d).all() for d in u.delta.values())   # diagnostic, not timed
         return u
 
 
@@ -147,7 +148,8 @@ class QueuedServer:
             done_time=self.free_at, queue_wait=when - c.arrival_time, age_seconds=self.free_at - c.dispatch_time,
             server_real_seconds=real, aggregated=aggregated, version=self.version,
             batches=u.batches, train_loss=u.train_loss, client_train_seconds=u.client_train_seconds,
-            client_prepare_seconds=u.client_prepare_seconds, client_cache_bytes=u.client_cache_bytes))
+            client_prepare_seconds=u.client_prepare_seconds, client_cache_bytes=u.client_cache_bytes,
+            delta_nonfinite=int(u.delta_nonfinite), nonfinite_skipped=int(getattr(u, "nonfinite", False))))
         self._push(self.free_at, "SERVER_DONE", c.id)
 
     def run(self):

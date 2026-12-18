@@ -49,7 +49,7 @@ def load_simulator():
 
 
 def make_approach(sim, name):
-    if name in ("ca2fl", "ca2fl_client_cache"):                # exactly as in the stress test
+    if name in ("ca2fl", "ca2fl_incremental_h", "ca2fl_client_cache"):     # exactly as in the stress test
         base = sim["load_approach"](name)
         extra = {"server_mixins": (sim["QueuedServer"], *base.server_mixins),
                  "client_mixins": (sim["TimedClient"], *base.client_mixins, sim["BaseTimer"]),

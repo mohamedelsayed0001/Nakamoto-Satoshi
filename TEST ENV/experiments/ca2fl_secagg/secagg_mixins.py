@@ -36,6 +36,10 @@ What is real and what is simulated
   The server's decryption is not affected: it still exponentiates with the reconstructed aggregate key.
 * Every aggregation is checked: the decoded sum must equal the sum of the clients' quantised plaintext vectors
   exactly (`sa_mismatch` counts violations).
+* A client never protects a non-finite update (NaN or inf from diverged local training): the server could not see
+  or filter it under SA, and NaN cannot be quantised. The client-cache client uploads y_i = 0 and keeps its cache
+  (CachingClient in approaches/ca2fl_client_cache.ipynb); the server-cache client uploads Delta_i = 0. Each such
+  upload is counted in `sa_nonfinite`.
 
 Server-side cache under SA
 --------------------------
@@ -478,7 +482,12 @@ class SecAggClient:
             self._sa_gen = torch.Generator().manual_seed(1_000_003 * (self.id + 1))
             self._sa_rng = np.random.default_rng([self.id, 4242])
         src = u.y if self.upload_field == "y" else u.delta
-        q, clipped = quantize(flatten(src, a.keys), self._sa_gen)
+        flat = flatten(src, a.keys)
+        u.sa_nonfinite = bool(getattr(u, "nonfinite", False))     # client cache: already replaced by y_i = 0
+        if not torch.isfinite(flat).all():                         # never protect a NaN/inf update: upload zeros
+            flat = torch.zeros_like(flat)
+            u.sa_nonfinite = True
+        q, clipped = quantize(flat, self._sa_gen)
         u.q_plain, u.sa_clipped = q, clipped
         u.sa_seed = int(self._sa_rng.integers(1 << 62))
         if a.protocol == "lsa":
@@ -539,7 +548,8 @@ class SecQueuedServer:
             sa_wait_seconds=self.sa_wait, sa_decode_seconds=a.sa_decode_seconds,
             sa_client_compute_s=getattr(u, "sa_client_compute_s", 0.0),
             sa_client_upload_s=getattr(u, "sa_client_upload_s", 0.0),
-            sa_clipped=getattr(u, "sa_clipped", 0), sa_recoveries=a.sa_recoveries_now,
+            sa_clipped=getattr(u, "sa_clipped", 0), sa_nonfinite=int(getattr(u, "sa_nonfinite", False)),
+            delta_nonfinite=int(getattr(u, "delta_nonfinite", False)), sa_recoveries=a.sa_recoveries_now,
             sa_mismatch=a.sa_mismatch_now))
         a.sa_recoveries_now = a.sa_mismatch_now = 0
         self._push(self.free_at, "SERVER_DONE", c.id)
@@ -560,7 +570,8 @@ class SecQueuedServer:
     def run(self):
         super().run()
         a = self.approach
-        self.metrics[-1].update(sa_wait_total=self.sa_wait_total, **a.sa_info())
+        self.metrics[-1].update(sa_wait_total=self.sa_wait_total,
+                                sa_nonfinite=sum(r.get("sa_nonfinite", 0) for r in self.update_log), **a.sa_info())
 
 
 # ============================================================================
