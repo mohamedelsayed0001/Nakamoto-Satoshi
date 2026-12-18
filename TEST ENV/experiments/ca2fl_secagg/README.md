@@ -15,11 +15,17 @@ six approaches:
 The plain arms are rerun here and agree with the stress-test reference to within 1% (S1: 78.9 vs 78.5 ms per
 aggregation, 15,358 vs 15,410 updates), so the reference columns in every table are directly comparable.
 
-> **Important:** status. S1 and S2 are complete (all six arms, Colab T4 runtime). S3 was interrupted by Colab's GPU
-> usage limit and is being rerun on a 2-core CPU runtime: the two client-cache SA arms are in, the two server-cache
-> SA arms and the exp1 accuracy check are still running. For S3's plain arms the stress-test reference is used. The
-> CPU runtime is about 1.3x to 1.4x slower than the T4 runtime's CPU (client SA benchmark 110 vs 85 ms, LightSecAgg
-> decoding 52 vs 36 ms), so compare S3's SA arms with each other, not in absolute ms with S1 and S2.
+> **Important:** S1 and S2 ran on a Colab T4 runtime (all six arms). S3's four SA arms ran on 2-core Colab CPU
+> runtimes (the T4 hit Colab's GPU usage limit); S3's plain arms are the stress-test reference (same settings,
+> same code). The CPU runtime is about 1.3x to 1.4x slower than the T4 runtime's CPU (client SA benchmark 110 vs
+> 85 ms, LightSecAgg decoding 47-52 vs 36 ms), so compare S3's SA arms with each other, not in absolute ms with S1
+> and S2. The accuracy check where CA2FL converges moved to the incremental-h branch (3 seeds, Kaggle).
+
+> **Caution:** the client's SA offline cost is measured once per run with a microbenchmark and charged to every
+> update. On a shared CPU that measurement is noisy: the first, lost S3 run of server cache + LightSecAgg measured
+> 304 ms and processed 14,870 updates; the rerun reported here measured 155 ms and processed 18,035. Update counts
+> of SA arms are therefore only accurate to about +-20%; server time per aggregation, memory and exactness are not
+> affected. Measuring the benchmark several times (median) would fix this.
 
 ## Headline results
 
@@ -28,20 +34,20 @@ Values per experiment, in the order server cache / client cache. All runs: 600 s
 | Metric | S1: 500 clients, 100 at once | S2: 1000 clients, 200 at once | S3: 500 clients, 250 at once (CPU runtime) |
 |---|---|---|---|
 | **No SA**: server compute per aggregation | 78.9 / 2.1 ms (37x) | 153.1 / 2.4 ms (64x) | reference: 91.1 / 2.5 ms |
-| **LightSecAgg**: server compute per aggregation | 49.0 / 42.2 ms | 67.7 / 62.8 ms | running / 58.7 ms |
-| **Buffalo**: server compute per aggregation | 380 / 371 ms | 366 / 375 ms | running / 418 ms |
-| of which SA decoding (LightSecAgg / Buffalo) | 37 / 366 ms | 56-57 / 353-369 ms | 52 / 411 ms |
+| **LightSecAgg**: server compute per aggregation | 49.0 / 42.2 ms | 67.7 / 62.8 ms | 61.3 / 58.7 ms |
+| **Buffalo**: server compute per aggregation | 380 / 371 ms | 366 / 375 ms | 417 / 418 ms |
+| of which SA decoding (LightSecAgg / Buffalo) | 37 / 366 ms | 56-57 / 353-369 ms | 47-52 / 401-411 ms |
 | Server algorithm state, no SA | 382 / 1.5 MB | 760 / 1.5 MB | reference: 382 / 1.5 MB |
-| Server algorithm state, LightSecAgg | 378 / **2.3 MB** | 756 / **2.3 MB** | running / 2.3 MB |
-| Server algorithm state, Buffalo | 385 / **2.3 MB** | 769 / **2.3 MB** | running / 2.3 MB |
-| Per-user SA storage, LightSecAgg | 2.52 / **0.53 MB** | 2.52 / **0.52 MB** | running / 1.28 MB |
-| Per-user SA storage, Buffalo | 0.26 / **0.054 MB** | 0.51 / **0.11 MB** | running / 0.13 MB |
-| Client updates processed: no SA / LightSecAgg / Buffalo (server cache) | 15,358 / 7,462 / 7,285 | 19,555 / 13,160 / 8,075 | ref. 32,830 / running / running |
+| Server algorithm state, LightSecAgg | 378 / **2.3 MB** | 756 / **2.3 MB** | 378 / **2.3 MB** |
+| Server algorithm state, Buffalo | 385 / **2.3 MB** | 769 / **2.3 MB** | 385 / **2.3 MB** |
+| Per-user SA storage, LightSecAgg | 2.52 / **0.53 MB** | 2.52 / **0.52 MB** | 2.52 / **1.28 MB** |
+| Per-user SA storage, Buffalo | 0.26 / **0.054 MB** | 0.51 / **0.11 MB** | 0.26 / **0.13 MB** |
+| Client updates processed: no SA / LightSecAgg / Buffalo (server cache) | 15,358 / 7,462 / 7,285 | 19,555 / 13,160 / 8,075 | ref. 32,830 / 18,035 / 7,090 |
 | Client updates processed: no SA / LightSecAgg / Buffalo (client cache) | 15,594 / 7,339 / 7,275 | 37,828 / 14,185 / 7,705 | ref. 44,611 / 19,430 / 6,885 |
 | Server busy share: no SA / LightSecAgg / Buffalo (client cache) | 1.4 / 16.5 / 93.5% | 3.7 / 38.4 / 99.7% | ref. 4.6 / 55.9 / 99.7% |
-| Client SA work per update (offline phase), share of the job | 54-55% | 57-68% | 56-57% |
+| Client SA work per update (offline phase), share of the job | 51-55% | 57-68% | 55-60% |
 | Upload per update, no SA / LightSecAgg / Buffalo | 0.76 / 3.27 / 0.79 MB | same | same |
-| SA exactness failures (LightSecAgg; Buffalo) | 0; 0 | 0; 299 and 355 (NaN uploads, see 5.) | 0; 0 |
+| SA exactness failures (LightSecAgg; Buffalo) | 0; 0 | 0; 299 and 355 (see 5.) | 0; 23 (server cache), 0 (client cache) |
 
 Full tables (45 metrics) in each experiment's `README.md`, the numbers in `secagg_metrics.csv` and `summary.csv`.
 
@@ -50,12 +56,13 @@ Full tables (45 metrics) in each experiment's `README.md`, the numbers in `secag
 1. **Only the client-side cache works with secure aggregation as published.** With the client cache, both
    protocols are used unchanged: the server needs only the sum of the buffered uploads. The server-side cache needs
    protocol changes (recoveries over `new - old`, long-lived shares of every client's latest mask or key) and they
-   cost every user about **5x more SA storage** (LightSecAgg 2.52 vs 0.52 MB; Buffalo 0.26-0.51 vs 0.05-0.11 MB),
+   cost every user **2x to 5x more SA storage** (LightSecAgg 2.52 vs 0.52-1.28 MB; Buffalo 0.26-0.51 vs 0.05-0.13 MB;
+   the gap is smallest in S3, where 250 clients train at once and more masks are in flight),
    plus the server keeps N masked models (378-769 MB vs 2.3 MB). Both variants recover exactly the same sums
    (0 exactness failures with LightSecAgg in every run).
 2. **With SA, the server-time gap mostly closes.** Without SA the client cache is 37x to 64x cheaper per
    aggregation. With SA, both variants pay the same decoding cost (LightSecAgg 37-57 ms, Buffalo 350-410 ms),
-   which dwarfs the CA2FL step, so the gap is 1.08x to 1.16x (LightSecAgg) and none (Buffalo). The server-cache
+   which dwarfs the CA2FL step, so the gap is 1.04x to 1.16x (LightSecAgg) and none (Buffalo). The server-cache
    variant also gets faster under SA (49 vs 79 ms in S1) because SA forces it to update `h` incrementally instead
    of averaging all N caches. **This means most of the stress test's server-time gap comes from CA2FL's Algorithm 2
    recomputing `h`, which an incremental update also removes; the memory gap (N models vs 2) is inherent** (see
@@ -72,15 +79,25 @@ Full tables (45 metrics) in each experiment's `README.md`, the numbers in `secag
    but its server cost is constant and large (13 JL decryptions with 4096-bit exponentiations per aggregation).
    For CA2FL with many clients, LightSecAgg gives the higher throughput; Buffalo is the better fit when bandwidth,
    not server CPU, is scarce.
-5. **Buffalo's exactness failures in S2 are diverged local training, not the protocol.** In both S2 Buffalo runs
-   about 320 uploads came from local training whose loss was NaN; NaN cannot be quantised, so the recoveries that
-   contain one cannot match the plaintext check. LightSecAgg's S2 runs had no NaN uploads. A real deployment needs
-   a client-side check that rejects non-finite updates (`NEXT_STEPS.md`). Not fixed mid-experiment, so that all
-   arms run the same code.
+5. **Buffalo's exactness failures happen only where local training diverged; the cause is not confirmed.** S2's
+   Buffalo arms failed 299 / 1,615 and 355 / 1,541 recoveries, S3's server-cache Buffalo arm 23 / 1,418; every other
+   SA run had none. What is known:
+   * The protocol arithmetic is exact at the limits: a unit test with 5 and 10 terms at the clipping bound
+     (|sum| up to 4.1M, plaintext modulus 2^23) decrypts exactly, and the polynomial multiplication matches an exact
+     reference.
+   * These runs diverged locally (about 320 uploads with NaN training loss in each S2 Buffalo run, 12 in S3); the
+     LightSecAgg runs had none. Buffalo's longer update age (15-21 s vs 8-9 s) makes divergence more likely.
+   * A NaN in an update is quantised to the int64 minimum and is not counted as clipped; neither protocol can carry
+     it (LightSecAgg decodes it to an arbitrary field value, Buffalo to 0), so any NaN makes the check fail.
+   * But only about half of the failed recoveries contain a client with a NaN training loss, and many buffers with
+     one still matched. The likely explanation is NaN/inf weights produced by a final local step after the loss was
+     recorded; the logs cannot show this.
+   The client-side non-finite check added on the incremental-h branch (`sa_nonfinite`) should confirm or rule this
+   out on a rerun. Not changed mid-experiment, so that all arms run the same code.
 6. **Accuracy is not comparable here.** At 100 to 250 concurrent clients CA2FL with K = 5 diverges in every arm
    (final accuracy 10% to 26%, plain CA2FL reaches NaN loss in S2), with or without SA. SA's clipping to +-100 kept
    the SA arms finite, which is a side effect, not a result. The accuracy cost of SA's quantisation is measured
-   where CA2FL converges, in the exp1 check (pending).
+   where CA2FL converges on the incremental-h branch (3 seeds).
 
 ![summary](summary.png)
 
