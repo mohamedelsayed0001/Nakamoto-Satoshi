@@ -9,12 +9,14 @@ contribution. Items marked **(done here)** were carried out in this experiment.
   incrementally, and it becomes almost as cheap as the client cache (S1: 49 vs 42 ms with LightSecAgg). The
   same incremental update works for plaintext CA2FL: keep `h` and a running sum, and on each update add
   `(Delta_new - Delta_old) / N`. That removes most of the stress test's 37x to 64x gap without moving the cache.
-  **Task:** add `ca2fl_incremental_h` (server cache, incremental `h`) to the stress test and report all three.
+  **(done)** `ca2fl_incremental_h` is in the stress test (`../ca2fl_stress_test/README.md`, section "Third
+  arm"): it removes 95% to 98% of the server-time gap; the memory gap (N models vs 2) remains.
   The claims that survive it are the ones the client cache really owns: server memory (N models vs 2), SA
   compatibility without protocol changes, and 5x less per-user SA storage.
 * **Reject non-finite updates on the client.** Diverged local training produced NaN uploads in S2 (about 320
   per Buffalo run). With SA the server cannot see or filter them, so the check must be on the client: do not
-  upload (or upload zero) when the update is not finite. Add it to `SecAggClient.make_update` and count it.
+  upload (or upload zero) when the update is not finite. **(done)** in `SecAggClient.make_update` (counted in
+  `sa_nonfinite`) and in the plain client cache; see `check_nonfinite.log`.
 * **The client-side SA work is the throughput bottleneck** (54% to 68% of each job). Precomputing the offline
   phase while the client is idle (both protocols allow it) would remove it from the critical path; simulate a
   pool of precomputed masks/keys per client.

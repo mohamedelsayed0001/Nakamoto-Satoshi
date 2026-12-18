@@ -75,8 +75,10 @@ Full tables (45 metrics) in each experiment's `README.md`, the numbers in `secag
 5. **Buffalo's exactness failures in S2 are diverged local training, not the protocol.** In both S2 Buffalo runs
    about 320 uploads came from local training whose loss was NaN; NaN cannot be quantised, so the recoveries that
    contain one cannot match the plaintext check. LightSecAgg's S2 runs had no NaN uploads. A real deployment needs
-   a client-side check that rejects non-finite updates (`NEXT_STEPS.md`). Not fixed mid-experiment, so that all
-   arms run the same code.
+   a client-side check that rejects non-finite updates. Not fixed mid-experiment, so that all arms run the same
+   code. The check has since been added (`SecAggClient.make_update` uploads zeros for a non-finite update and
+   counts it in `sa_nonfinite`; the plain client cache does the same and keeps its cache), verified by
+   `check_nonfinite.py` (`check_nonfinite.log`); the results above were made before it.
 6. **Accuracy is not comparable here.** At 100 to 250 concurrent clients CA2FL with K = 5 diverges in every arm
    (final accuracy 10% to 26%, plain CA2FL reaches NaN loss in S2), with or without SA. SA's clipping to +-100 kept
    the SA arms finite, which is a side effect, not a result. The accuracy cost of SA's quantisation is measured
@@ -165,4 +167,7 @@ queue while the server is busy, back-pressure on clients). On top of that (`seca
 | `make_secagg_report.py` | per-experiment `secagg_metrics.csv`, `secagg_dashboard.png` and `README.md`; top-level `summary.csv` / `summary.png` |
 | `colab_daemon.py`, `colab_queue.txt` | how the runs were executed on Colab (a runner that polls this branch and runs the queued jobs) |
 | `NEXT_STEPS.md` | where to take the client-side cache next |
+| `EQUIVALENCE.md` | the equivalence of the client-cache and server-cache steps (proof, repeated clients, how the convergence proof carries over, the SA quantisation variance term) |
+| `measure_repeats.py`, `repeats.csv` | how often a client appears twice in one buffer, in every run of the project |
+| `check_nonfinite.py`, `check_nonfinite.log` | unit and simulation check of the client-side non-finite guard |
 | `<experiment>/raw/` | the simulator's `_metrics.csv` and `_updates.csv` per run; `<experiment>/logs/` the run logs |
