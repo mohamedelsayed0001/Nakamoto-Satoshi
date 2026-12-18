@@ -13,10 +13,12 @@ contribution. Items marked **(done here)** were carried out in this experiment.
   arm"): it removes 95% to 98% of the server-time gap; the memory gap (N models vs 2) remains.
   The claims that survive it are the ones the client cache really owns: server memory (N models vs 2), SA
   compatibility without protocol changes, and 5x less per-user SA storage.
-* **Reject non-finite updates on the client.** Diverged local training produced NaN uploads in S2 (about 320
-  per Buffalo run). With SA the server cannot see or filter them, so the check must be on the client: do not
-  upload (or upload zero) when the update is not finite. **(done)** in `SecAggClient.make_update` (counted in
-  `sa_nonfinite`) and in the plain client cache; see `check_nonfinite.log`.
+* **Reject non-finite updates on the client.** Local training diverged in the S2 Buffalo runs (about 320 uploads
+  with NaN training loss per run), and Buffalo's exactness failures happened only there; whether non-finite
+  uploads caused all of them is not confirmed (`README.md`, finding 5). With SA the server cannot see or filter
+  such uploads, so the check must be on the client. **(done)** `SecAggClient.make_update` uploads zeros for a
+  non-finite update and counts it in `sa_nonfinite`; the plain client cache does the same (`check_nonfinite.log`).
+  A Buffalo rerun on S2 with the check would confirm or rule out the cause.
 * **The client-side SA work is the throughput bottleneck** (54% to 68% of each job). Precomputing the offline
   phase while the client is idle (both protocols allow it) would remove it from the critical path; simulate a
   pool of precomputed masks/keys per client.

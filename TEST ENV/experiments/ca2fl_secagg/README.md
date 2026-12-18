@@ -41,7 +41,7 @@ Values per experiment, in the order server cache / client cache. All runs: 600 s
 | Server busy share: no SA / LightSecAgg / Buffalo (client cache) | 1.4 / 16.5 / 93.5% | 3.7 / 38.4 / 99.7% | ref. 4.6 / 55.9 / 99.7% |
 | Client SA work per update (offline phase), share of the job | 54-55% | 57-68% | 56-57% |
 | Upload per update, no SA / LightSecAgg / Buffalo | 0.76 / 3.27 / 0.79 MB | same | same |
-| SA exactness failures (LightSecAgg; Buffalo) | 0; 0 | 0; 299 and 355 (NaN uploads, see 5.) | 0; 0 |
+| SA exactness failures (LightSecAgg; Buffalo) | 0; 0 | 0; 299 and 355 (see 5.) | 0; 0 |
 
 Full tables (45 metrics) in each experiment's `README.md`, the numbers in `secagg_metrics.csv` and `summary.csv`.
 
@@ -72,13 +72,23 @@ Full tables (45 metrics) in each experiment's `README.md`, the numbers in `secag
    but its server cost is constant and large (13 JL decryptions with 4096-bit exponentiations per aggregation).
    For CA2FL with many clients, LightSecAgg gives the higher throughput; Buffalo is the better fit when bandwidth,
    not server CPU, is scarce.
-5. **Buffalo's exactness failures in S2 are diverged local training, not the protocol.** In both S2 Buffalo runs
-   about 320 uploads came from local training whose loss was NaN; NaN cannot be quantised, so the recoveries that
-   contain one cannot match the plaintext check. LightSecAgg's S2 runs had no NaN uploads. A real deployment needs
-   a client-side check that rejects non-finite updates. Not fixed mid-experiment, so that all arms run the same
-   code. The check has since been added (`SecAggClient.make_update` uploads zeros for a non-finite update and
-   counts it in `sa_nonfinite`; the plain client cache does the same and keeps its cache), verified by
-   `check_nonfinite.py` (`check_nonfinite.log`); the results above were made before it.
+5. **Buffalo's exactness failures happen only where local training diverged; the cause is not confirmed.** S2's
+   Buffalo arms failed 299 / 1,615 and 355 / 1,541 recoveries, S3's server-cache Buffalo arm 23 / 1,418; every other
+   SA run had none. What is known:
+   * The protocol arithmetic is exact at the limits: a unit test with 5 and 10 terms at the clipping bound
+     (|sum| up to 4.1M, plaintext modulus 2^23) decrypts exactly, and the polynomial multiplication matches an exact
+     reference.
+   * These runs diverged locally (about 320 uploads with NaN training loss in each S2 Buffalo run, 12 in S3); the
+     LightSecAgg runs had none. Buffalo's longer update age (15-21 s vs 8-9 s) makes divergence more likely.
+   * A NaN in an update is quantised to the int64 minimum and is not counted as clipped; neither protocol can carry
+     it (LightSecAgg decodes it to an arbitrary field value, Buffalo to 0), so any NaN makes the check fail.
+   * But only about half of the failed recoveries contain a client with a NaN training loss, and many buffers with
+     one still matched. The likely explanation is NaN/inf weights produced by a final local step after the loss was
+     recorded; the logs cannot show this.
+   A client-side check now prevents non-finite uploads (`SecAggClient.make_update` uploads zeros for an update with
+   NaN or inf and counts it in `sa_nonfinite`; the plain client cache does the same and keeps its cache), verified
+   by `check_nonfinite.py` (`check_nonfinite.log`). It prevents such uploads; whether they caused all of these
+   failures is not established. The results above were made before it, so that all arms run the same code.
 6. **Accuracy is not comparable here.** At 100 to 250 concurrent clients CA2FL with K = 5 diverges in every arm
    (final accuracy 10% to 26%, plain CA2FL reaches NaN loss in S2), with or without SA. SA's clipping to +-100 kept
    the SA arms finite, which is a side effect, not a result. The accuracy cost of SA's quantisation is measured

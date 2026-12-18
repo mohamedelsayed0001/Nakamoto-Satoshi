@@ -158,7 +158,7 @@ variance at most `1/(4 c^2)`). So:
   `eta^2 L d / (8 c^2 K)` per step to the bound; with `d = 190,000` and `c = 4096` it is `1.4e-3 / K` per step
   times `eta^2 L`, small next to the client-sampling variance.
 * Clipping is a bias only for coordinates beyond `+-B`. With LightSecAgg no value was ever clipped; Buffalo clipped
-  values in S2 (the diverged NaN uploads, now rejected on the client, see `README.md`) and in 390 uploads of S3.
+  values in S2 (runs where local training diverged, see `README.md` finding 5) and in 390 uploads of S3.
 * **The server's g drifts from the client caches.** The client stores the exact `Delta`, but the server adds the
   dequantised `Q(y_i)`, so `g^t - (1/N) sum_i c_i = (1/N) sum_{s<t} sum_k xi_{s,k}`: a zero-mean random walk with
   `E||.||^2 <= (number of uploads) d / (4 c^2 N^2)`. Measured: 3e-5 to 6e-5 per coordinate (max) after 1,400 to
