@@ -19,7 +19,25 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import yaml
+try:
+    import yaml
+    def read_settings(f):
+        return yaml.safe_load(open(f))
+except ImportError:                       # minimal reader for these flat settings files (no PyYAML installed)
+    def read_settings(f):
+        out = {}
+        for line in open(f):
+            line = line.split("#", 1)[0].strip()
+            if ":" in line:
+                k, v = (x.strip() for x in line.split(":", 1))
+                try:
+                    out[k] = int(v)
+                except ValueError:
+                    try:
+                        out[k] = float(v)
+                    except ValueError:
+                        out[k] = v
+        return out
 
 HERE = Path(__file__).absolute().parent
 STRESS = HERE.parent / "ca2fl_stress_test"
@@ -230,7 +248,7 @@ def settings_file(exp):
 
 def report(exp):
     out = HERE / exp
-    S = yaml.safe_load(open(settings_file(exp)))
+    S = read_settings(settings_file(exp))
     S.setdefault("server_time_scale", 1.0)
     shutil.copy(settings_file(exp), out / "settings.yaml")
     runs, m, u = load(exp)
