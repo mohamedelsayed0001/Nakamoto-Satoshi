@@ -15,13 +15,16 @@ while True:
         for line in QUEUE.read_text().splitlines():
             if '\t' not in line or line.startswith('#'): continue
             jid, cmd = line.split('\t', 1)
-            if jid not in jobs:
+            if jid not in jobs and not (LOGS / f'{jid}.log').exists():   # never restart a job (daemon re-runs)
                 f = open(LOGS / f'{jid}.log', 'w')
                 jobs[jid] = subprocess.Popen(cmd, shell=True, cwd=REPO + '/TEST ENV', stdout=f, stderr=subprocess.STDOUT)
     clear_output(wait=True)
     head = subprocess.run(f'git -C {REPO} log --oneline -1', shell=True, capture_output=True, text=True).stdout.strip()
     print('DAEMON', datetime.datetime.now().strftime('%H:%M:%S'), '| head', head)
     print('setup:', open('/content/joblogs/_setup.log').read()[-300:])
+    for f in sorted(LOGS.glob('*.log')):                              # jobs of an earlier daemon in this runtime
+        if f.stem not in jobs and f.stem != '_setup':
+            print(f'===== JOB {f.stem} (earlier daemon)\n' + f.read_text(errors='replace')[-800:])
     for jid, p in jobs.items():
         st = 'running' if p.poll() is None else f'exit {p.returncode}'
         tail = open(LOGS / f'{jid}.log', errors='replace').read()[-1500:]
