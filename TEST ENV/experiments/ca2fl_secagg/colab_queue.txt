@@ -1,19 +1,24 @@
 # job id <TAB> shell command (run by colab_daemon.py from "TEST ENV"; a new id starts a new job, once per runtime)
 # Session 1 (T4 GPU runtime, ended by Colab's GPU usage limit during S3): smoke1, full1 (S1, S2 done), acc1, pack1.
 # Session 2 (CPU runtime): S3 again from the start (all six arms, so S3 is internally consistent), then exp1.
-cpu_s3	pip -q install gmpy2 && python experiments/ca2fl_secagg/run_secagg.py s3_n500_conc250_alpha01 --no-report; echo S3_DONE; python experiments/ca2fl_secagg/run_secagg.py exp1_alpha05_conc20 --no-report; echo ACC_DONE
-cpu_pack	while ! grep -q ACC_DONE /content/joblogs/cpu_s3.log; do sleep 60; done; while [ ! -d "/content/drive/MyDrive/FL CA2FL secagg" ]; do sleep 60; done; cd experiments/ca2fl_secagg && unzip -qn "/content/drive/MyDrive/FL CA2FL secagg/results_bundle.zip" "s1_*/*" "s2_*/*" "smoke/*" -d . ; tar cJf /tmp/res.tar.xz --exclude="*.py" --exclude="colab_*" --exclude="__pycache__" s1_n500_conc100_alpha05 s2_n1000_conc200_alpha03 s3_n500_conc250_alpha01 exp1_alpha05_conc20 smoke && rm -f /tmp/part* && split -b 9000000 -d -a 2 /tmp/res.tar.xz /tmp/part && for f in /tmp/part*; do cat $f > "/content/drive/MyDrive/FL CA2FL secagg/$(basename $f)"; done; ls -l /tmp/part* /tmp/res.tar.xz; md5sum /tmp/res.tar.xz; echo PACK_DONE
+# done/obsolete: cpu_s3
+# done/obsolete: cpu_pack
 # Session 2, after 1h45: the CPU runtime is about 5x slower in wall time (not in simulated time), so S3 is reordered:
 # the four SA arms first, then exp1, then the plain S3 arms (CPU calibration against the stress-test reference).
-kill1	pkill -f "[S]3_DONE"; pkill -f "[c]pu_s3.log"; pkill -f "[r]un_secagg"; pkill -f "[m]ultiprocessing.spawn"; sleep 3; ps aux | grep [p]ython | cut -c1-150
+# done/obsolete: kill1
 # cpu_s3b was killed by kill1 (started in the same poll); same job again:
-cpu_s3c	python experiments/ca2fl_secagg/run_secagg.py s3_n500_conc250_alpha01 --no-report --approaches ca2fl_client_cache_lsa ca2fl_client_cache_buffalo ca2fl_lsa ca2fl_buffalo; echo S3SA_DONE; python experiments/ca2fl_secagg/run_secagg.py exp1_alpha05_conc20 --no-report; echo ACC_DONE; python experiments/ca2fl_secagg/run_secagg.py s3_n500_conc250_alpha01 --no-report --approaches ca2fl_client_cache ca2fl; echo ALL_DONE
-cpu_pack2	while [ ! -d "/content/drive/MyDrive/FL CA2FL secagg" ]; do sleep 60; done; cd experiments/ca2fl_secagg && unzip -qn "/content/drive/MyDrive/FL CA2FL secagg"/results_bundle.zip "s1_*/*" "s2_*/*" "smoke/*" -d . ; tar cJf /tmp/res.tar.xz --exclude="*.py" --exclude="colab_*" --exclude="__pycache__" $(ls -d s1_* s2_* s3_* exp1_* smoke 2>/dev/null) && rm -f /tmp/part* && split -b 9000000 -d -a 2 /tmp/res.tar.xz /tmp/part && for f in /tmp/part*; do cat $f > "/content/drive/MyDrive/FL CA2FL secagg"/$(basename $f); done; ls -l /tmp/part* /tmp/res.tar.xz; md5sum /tmp/res.tar.xz; date; echo PACK_DONE
-peek2	uptime; free -m; ps -eo pid,etime,time,pcpu,rss,args --sort=-pcpu | head -6 | cut -c1-160; ls -l experiments/ca2fl_secagg/s3_n500_conc250_alpha01/*
-peek3	uptime; ps -eo pid,etime,time,pcpu,rss,args --sort=-pcpu | head -3 | cut -c1-120; ls -l experiments/ca2fl_secagg/s3_n500_conc250_alpha01/*
+# done/obsolete: cpu_s3c
+# done/obsolete: cpu_pack2
+# done/obsolete: peek2
+# done/obsolete: peek3
 # Session 2, 09:15: runner cell interrupted to mount Drive. Re-run S3's remaining arms only if the interrupt killed cpu_s3c.
-cpu_s3d	if pgrep -f "[a]pproaches ca2fl_client_cache_lsa ca2fl_client_cache_buffalo"; then echo ALIVE; else python experiments/ca2fl_secagg/run_secagg.py s3_n500_conc250_alpha01 --no-report --approaches ca2fl_lsa ca2fl_buffalo; echo S3SA_DONE; python experiments/ca2fl_secagg/run_secagg.py exp1_alpha05_conc20 --no-report; echo ACC_DONE; python experiments/ca2fl_secagg/run_secagg.py s3_n500_conc250_alpha01 --no-report --approaches ca2fl_client_cache ca2fl; echo ALL_DONE; fi
-pack3	while [ ! -d "/content/drive/MyDrive/FL CA2FL secagg" ]; do sleep 60; done; cd experiments/ca2fl_secagg && unzip -qn "/content/drive/MyDrive/FL CA2FL secagg"/results_bundle.zip "s1_*/*" "s2_*/*" "smoke/*" -d . ; tar cJf /tmp/res.tar.xz --exclude="*.py" --exclude="colab_*" --exclude="__pycache__" $(ls -d s1_* s2_* s3_* exp1_* smoke 2>/dev/null) && rm -f /tmp/part* && split -b 9000000 -d -a 2 /tmp/res.tar.xz /tmp/part && for f in /tmp/part*; do cat $f > "/content/drive/MyDrive/FL CA2FL secagg"/$(basename $f); done; ls -l /tmp/part* /tmp/res.tar.xz; md5sum /tmp/res.tar.xz; date; echo PACK_DONE
+# done/obsolete: cpu_s3d
+# done/obsolete: pack3
 # Pack again automatically when S3's SA arms are done and when exp1 is done.
-pack4	while ! grep -q S3SA_DONE /content/joblogs/cpu_s3d.log; do sleep 60; done; while [ ! -d "/content/drive/MyDrive/FL CA2FL secagg" ]; do sleep 60; done; cd experiments/ca2fl_secagg && unzip -qn "/content/drive/MyDrive/FL CA2FL secagg"/results_bundle.zip "s1_*/*" "s2_*/*" "smoke/*" -d . ; tar cJf /tmp/res.tar.xz --exclude="*.py" --exclude="colab_*" --exclude="__pycache__" $(ls -d s1_* s2_* s3_* exp1_* smoke 2>/dev/null) && rm -f /tmp/part* && split -b 9000000 -d -a 2 /tmp/res.tar.xz /tmp/part && for f in /tmp/part*; do cat $f > "/content/drive/MyDrive/FL CA2FL secagg"/$(basename $f); done; ls -l /tmp/part* /tmp/res.tar.xz; md5sum /tmp/res.tar.xz; date; echo PACK_DONE
-pack5	while ! grep -q ACC_DONE /content/joblogs/cpu_s3d.log; do sleep 60; done; sleep 30; while [ ! -d "/content/drive/MyDrive/FL CA2FL secagg" ]; do sleep 60; done; cd experiments/ca2fl_secagg && unzip -qn "/content/drive/MyDrive/FL CA2FL secagg"/results_bundle.zip "s1_*/*" "s2_*/*" "smoke/*" -d . ; tar cJf /tmp/res.tar.xz --exclude="*.py" --exclude="colab_*" --exclude="__pycache__" $(ls -d s1_* s2_* s3_* exp1_* smoke 2>/dev/null) && rm -f /tmp/part* && split -b 9000000 -d -a 2 /tmp/res.tar.xz /tmp/part && for f in /tmp/part*; do cat $f > "/content/drive/MyDrive/FL CA2FL secagg"/$(basename $f); done; ls -l /tmp/part* /tmp/res.tar.xz; md5sum /tmp/res.tar.xz; date; echo PACK_DONE
+# done/obsolete: pack4
+# done/obsolete: pack5
+# Session 2 ended about 11:23 UTC (runtime disconnected) during S3 ca2fl_buffalo; ca2fl_lsa had finished but its files were
+# lost with the runtime. Session 3 (CPU runtime, for consistency with S3's client-cache SA arms): the two server-cache SA arms.
+# The exp1 accuracy check moved to the incremental-h branch (Kaggle, 3 seeds).
+cpu3_s3	pip -q install gmpy2 && python experiments/ca2fl_secagg/run_secagg.py s3_n500_conc250_alpha01 --no-report --approaches ca2fl_lsa ca2fl_buffalo; echo S3SA_DONE
+pack6	while ! grep -q S3SA_DONE /content/joblogs/cpu3_s3.log; do sleep 60; done; while [ ! -d "/content/drive/MyDrive/FL CA2FL secagg" ]; do sleep 60; done; cd experiments/ca2fl_secagg && tar cJf /tmp/res.tar.xz --exclude="*.py" --exclude="colab_*" --exclude="__pycache__" s3_n500_conc250_alpha01 && rm -f /tmp/part* && split -b 9000000 -d -a 2 /tmp/res.tar.xz /tmp/part && for f in /tmp/part*; do cat $f > "/content/drive/MyDrive/FL CA2FL secagg"/$(basename $f); done; ls -l /tmp/part* /tmp/res.tar.xz; md5sum /tmp/res.tar.xz; date; echo PACK_DONE
