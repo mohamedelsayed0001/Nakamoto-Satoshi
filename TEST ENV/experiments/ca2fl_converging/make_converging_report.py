@@ -11,6 +11,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).absolute().parent
@@ -64,11 +65,12 @@ def report(exp):
     if not files:
         print(f"{exp}: no results")
         return
-    rows, curves = [], {}
+    rows, curves, by_upd = [], {}, {}
     for f in files:
         r, M = one_run(f)
         rows.append(r)
         curves.setdefault(r["arm"], []).append(M[["time", "accuracy"]].set_index("time").accuracy)
+        by_upd.setdefault(r["arm"], []).append(M[["updates", "accuracy"]].set_index("updates").accuracy)
     R = pd.DataFrame(rows)
     arms = [a for a in ORDER if a in set(R.arm)]
     R["arm"] = pd.Categorical(R.arm, arms)
@@ -91,17 +93,22 @@ def report(exp):
             cells.append(fmt.format(mu) + (" +- " + fmt.format(sd) if pd.notna(sd) else ""))
         print(f"| {m} | " + " | ".join(cells) + " |")
     # accuracy curves
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    for a in arms:
-        C = pd.concat(curves[a], axis=1).sort_index().interpolate(limit_area="inside")
-        ax.plot(C.index, 100 * C.mean(axis=1), marker="o", markersize=3, color=COLOR[a],
-                label=f"{LABEL[a]} (n={C.shape[1]})")
-        ax.fill_between(C.index, 100 * C.min(axis=1), 100 * C.max(axis=1), color=COLOR[a], alpha=.15)
-    ax.set_xlabel("Simulated time (s)")
-    ax.set_ylabel("Test accuracy (%)")
-    ax.set_title(f"{exp}: mean over seeds, band = min..max")
-    ax.grid(alpha=.3)
-    ax.legend(fontsize=8)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
+    for ax, data, xlabel in ((axes[0], curves, "Simulated time (s)"), (axes[1], by_upd, "Client updates processed")):
+        for a in arms:
+            # each seed evaluates at slightly different points: interpolate onto a common grid
+            step = min(pd.Series(c.index).diff().median() for c in data[a])
+            xmax = min(c.index.max() for c in data[a])
+            grid = np.arange(0, xmax + step / 2, step)
+            C = pd.concat([pd.Series(np.interp(grid, c.index, c.values), grid) for c in data[a]], axis=1)
+            ax.plot(C.index, 100 * C.mean(axis=1), marker="o", markersize=3, color=COLOR[a],
+                    label=f"{LABEL[a]} (n={C.shape[1]})")
+            ax.fill_between(C.index, 100 * C.min(axis=1), 100 * C.max(axis=1), color=COLOR[a], alpha=.15)
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel("Test accuracy (%)")
+        ax.grid(alpha=.3)
+        ax.legend(fontsize=8)
+    fig.suptitle(f"{exp}: test accuracy, mean over seeds, band = min..max")
     fig.tight_layout()
     fig.savefig(d / "converging.png", dpi=150)
     plt.close(fig)
